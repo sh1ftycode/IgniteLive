@@ -30,6 +30,13 @@
 .toast { margin-top: 0.6em; font-size: 0.76em; border-left: 3px solid var(--accent); padding-left: 0.6em;
   opacity: 0; transition: opacity 240ms; }
 .toast.show { opacity: 1; }
+/* The copy inside Ignite (host=app) is an embed: the song fills the whole box it is given, and the text
+   card is left to the Music page, which already shows what is playing. */
+html.app, html.app body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+html.app .wrap { display: block; height: 100%; padding: 0; }
+html.app .card.np { display: block; height: 100%; }
+html.app .art, html.app .card.idle .art { display: block; width: 100% !important; height: 100%; aspect-ratio: auto; min-height: 0; border-radius: 0; }
+html.app .body { display: none; }
 </style>
 </head>
 <body>
@@ -50,6 +57,7 @@
   </div>
 </section></div>
 <script>
+if (new URLSearchParams(location.search).get("host") === "app") document.documentElement.classList.add("app");
 /*{{COMMON}}*/
 const $ = (id) => document.getElementById(id);
 // "audio": this copy plays the music. Ignite picks one open Now Playing overlay for that, so a

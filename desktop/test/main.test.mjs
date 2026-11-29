@@ -87,3 +87,9 @@ test('the core is launched from the packed folder, or the repository when develo
   assert.deepEqual(dev.args, ['-m', 'ignite_live.bridge']);
   assert.match(dev.extraEnv.PYTHONPATH, /src$/);
 });
+
+test('the page policy lets the window play its voice (blob audio)', () => {
+  const policy = security.contentSecurityPolicy();
+  assert.match(policy, /media-src blob:/);
+  assert.match(policy, /default-src 'none'/);
+});

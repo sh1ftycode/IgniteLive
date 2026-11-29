@@ -51,6 +51,7 @@ function contentSecurityPolicy() {
     "style-src 'self' 'unsafe-inline'", // Pages set sizes and colours through style attributes.
     "img-src 'self' data: ignite-image:",
     "font-src 'self'",
+    "media-src blob:", // Edge and TikTok voices: the core's MP3, played from a blob address (renderer/js/speech.js).
     "connect-src 'none'",
     'frame-src http://127.0.0.1:* http://localhost:*',
     "base-uri 'none'",
