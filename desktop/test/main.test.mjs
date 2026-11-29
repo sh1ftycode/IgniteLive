@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const security = require('../main/security.js');
@@ -33,7 +34,7 @@ test('only safe addresses are opened in the browser', () => {
 
 test('navigation is limited to the apps own files', () => {
   const dir = path.resolve('renderer');
-  const inside = 'file:///' + path.join(dir, 'index.html').replace(/\\/g, '/');
+  const inside = pathToFileURL(path.join(dir, 'index.html')).href; // Works on every system's path format.
   assert.ok(security.isAppUrl(inside, dir));
   assert.equal(security.isAppUrl('https://example.com', dir), false);
   assert.equal(security.isAppUrl('file:///c:/windows/win.ini', dir), false);

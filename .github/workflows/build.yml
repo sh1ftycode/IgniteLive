@@ -57,8 +57,8 @@ jobs:
         shell: pwsh
         run: |
           Set-Location desktop/dist
-          $installer = Get-ChildItem -Filter "Ignite-Setup-*.exe" | Select-Object -First 1
-          if (-not $installer) { throw "No Ignite-Setup-*.exe was built." }
+          $installer = Get-ChildItem -Filter "Ignite-Desktop-Setup-*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "No Ignite-Desktop-Setup-*.exe was built." }
           $hash = (Get-FileHash $installer.Name -Algorithm SHA256).Hash.ToLower()
           "$hash  $($installer.Name)" | Set-Content -Encoding ascii SHA256SUMS.txt
           Get-Content SHA256SUMS.txt
@@ -67,7 +67,7 @@ jobs:
         with:
           name: Ignite-windows
           path: |
-            desktop/dist/Ignite-Setup-*.exe
+            desktop/dist/Ignite-Desktop-Setup-*.exe
             desktop/dist/SHA256SUMS.txt
 
   # The Electron interface: the same installers and the update metadata electron-updater reads (latest*.yml).
