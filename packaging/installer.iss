@@ -61,3 +61,34 @@ function RelaunchAfterUpdate: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
 end;
+
+// An update starts this setup while the Ignite it replaces is still closing. Files that are still in use can't be
+// replaced, so a silent setup waits for Ignite to exit (up to a minute) and only then stops it and installs.
+function IgniteRunning: Boolean;
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\cmd.exe'), '/c tasklist /FI "IMAGENAME eq Ignite.exe" | find /I "Ignite.exe" >nul',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := ResultCode = 0;
+end;
+
+function InitializeSetup: Boolean;
+var
+  waited: Integer;
+  ResultCode: Integer;
+begin
+  Result := True;
+  if WizardSilent then
+  begin
+    waited := 0;
+    while IgniteRunning and (waited < 60000) do
+    begin
+      Sleep(500);
+      waited := waited + 500;
+    end;
+    if IgniteRunning then
+      Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Ignite.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(1000);
+  end;
+end;
