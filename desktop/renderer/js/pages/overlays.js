@@ -1,5 +1,5 @@
 import { h } from '../dom.js';
-import { act, ask, badge, button, card, copyButton, field, liveView, select, toast } from '../ui.js';
+import { act, ask, badge, button, card, copyButton, field, liveView, saveSetting, select, toast } from '../ui.js';
 import { dialog, footer } from '../forms.js';
 import { DESCRIPTIONS, OPTIONS, TESTABLE, rich } from '../overlay-info.js';
 
@@ -32,6 +32,7 @@ export default function overlays(ctx) {
       h('div', { class: 'grid cols-2' },
         card('Links', h('div', { class: 'list' }, links.map(([page, l]) => linkRow(page, l, open.has(page), local, redraw)))),
         detailsCard(ctx, s, local, redraw, open)),
+      overlayAppearanceCard(s),
     ];
   });
   // Which overlays are open in OBS has no event of its own: look again while this page is open.
@@ -43,7 +44,7 @@ export default function overlays(ctx) {
       /* the next look tries again */
     }
   }, 4000);
-  return { el, watch: ['links', 'themes', 'overlay_theme', 'obs', 'open_pages'], update: redraw, destroy() { clearInterval(poll); } };
+  return { el, watch: ['links', 'themes', 'overlay_theme', 'obs', 'open_pages', 'settings', 'catalog'], update: redraw, destroy() { clearInterval(poll); } };
 }
 
 function linkRow(page, l, isOpen, local, redraw) {
@@ -159,4 +160,38 @@ function openAddToObs(s, preselect) {
       if (done) close();
     }, 'Add to OBS'),
   ]);
+}
+
+/** Colours, font and CSS layered on top of whichever overlay theme is active (the old interface's Appearance tab). */
+function overlayAppearanceCard(s) {
+  const fonts = ((s.catalog && s.catalog.fonts) || ['']).filter(Boolean);
+  const fontListId = 'overlay-fonts-list';
+  const font = h('input', { class: 'input', value: s.settings.overlay_font || '', placeholder: 'Theme default',
+    list: fontListId, 'aria-label': 'Overlay font' });
+  font.addEventListener('change', () => saveSetting({ overlay_font: font.value.trim() }));
+  const css = h('textarea', { class: 'input', rows: '5', maxlength: '20000', spellcheck: 'false', 'aria-label': 'Custom CSS' });
+  css.value = s.settings.overlay_css || '';
+  css.addEventListener('change', () => saveSetting({ overlay_css: css.value }));
+  return card('Overlay appearance', h('div', { class: 'stack' },
+    h('div', { class: 'muted' }, 'On top of the overlay theme above: changes reach every overlay in OBS right away. '
+      + 'Leave a colour at its default to use the theme’s own.'),
+    h('div', { class: 'grid cols-2' },
+      overrideColour(s, 'overlay_accent', 'Overlay accent'), overrideColour(s, 'overlay_accent_2', 'Second accent')),
+    field('Overlay font', h('div', null, font, h('datalist', { id: fontListId }, fonts.map((f) => h('option', { value: f }))))),
+    field('Custom CSS', css, 'Goes on top of everything else, e.g. .card { border-radius: 0; }')));
+
+  function overrideColour(state, key, label) {
+    const value = state.settings[key];
+    const swatch = h('input', { type: 'color', class: 'colour', 'aria-label': label, value: value || '#000000' });
+    const code = h('input', { class: 'input mono', maxlength: '7', 'aria-label': `${label} colour code`, style: { width: '110px' }, value: value || '' });
+    const commit = (v) => saveSetting({ [key]: v });
+    swatch.addEventListener('change', () => { code.value = swatch.value; commit(swatch.value); });
+    code.addEventListener('change', () => {
+      const v = code.value.trim().toLowerCase();
+      if (/^#[0-9a-f]{6}$/.test(v)) { swatch.value = v; commit(v); } else code.value = value || '';
+    });
+    return field(label, h('div', { class: 'row' }, swatch, code,
+      button({ label: 'Reset', small: true, variant: 'ghost', disabled: !value, onClick: () => { swatch.value = '#000000'; code.value = ''; commit(''); } })),
+      value ? '' : 'Using the theme’s own colour.');
+  }
 }

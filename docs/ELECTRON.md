@@ -90,8 +90,8 @@ Electron main  ──spawn──▶  ignite-host (Python, no window)  ◀── 
 | Music | Now playing, queue, requests, background playlist, volume, and the in-app player |
 | Games | Tug-of-war, boss fight and chat poll, each with its own settings |
 | Viewers | Who is here, everyone Ignite has seen, points, blocking, TikTok mute and kick, leaderboards |
-| Overlays | Links (hosted and local), previews with sample data, add to OBS with a scene picker, overlay look |
-| Themes | Ignite's own colours, glass or solid window, overlay themes, a full custom theme editor, overlay accent/font/CSS overrides, dashboard background |
+| Overlays | Links (hosted and local), previews with sample data, add to OBS with a scene picker, overlay look, overlay accent, font and custom CSS |
+| Themes | Ignite's own colours, glass or solid window, overlay themes, a full custom theme editor, dashboard background |
 | Analytics | Stream history, one chart per metric, and a full report per stream with drops, songs, games, clips and CSV |
 | API & Integrations | OBS, Streamlabs and TikTok access, Discord and Rich Presence, YouTube, Minecraft |
 | Preferences | General, commands, message templates, music, text to speech (Edge and this computer's voices), moderation, panic, points, profiles, advanced |

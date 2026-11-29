@@ -63,7 +63,6 @@ export default function themes(ctx) {
         button({ label: 'Import', icon: 'upload', small: true, onClick: () => openImport() }),
         button({ label: 'New theme', icon: 'plus', variant: 'primary', small: true,
           onClick: () => act(() => window.ignite.call('new_theme', { key: s.theme_active || s.overlay_theme }), { ok: 'Made a copy you can edit.' }) }))),
-      overlayAppearanceCard(s),
       backgroundCard(s),
     ];
   });
@@ -94,40 +93,6 @@ export default function themes(ctx) {
             await act(() => window.ignite.call('delete_theme', { key: t.key }), { ok: 'Theme deleted.' });
           }
         } })));
-  }
-}
-
-/** Colours, font and CSS layered on top of whichever overlay theme is active (the old interface's Appearance tab). */
-function overlayAppearanceCard(s) {
-  const fonts = ((s.catalog && s.catalog.fonts) || ['']).filter(Boolean);
-  const fontListId = 'overlay-fonts-list';
-  const font = h('input', { class: 'input', value: s.settings.overlay_font || '', placeholder: 'Theme default',
-    list: fontListId, 'aria-label': 'Overlay font' });
-  font.addEventListener('change', () => saveSetting({ overlay_font: font.value.trim() }));
-  const css = h('textarea', { class: 'input', rows: '5', maxlength: '20000', spellcheck: 'false', 'aria-label': 'Custom CSS' });
-  css.value = s.settings.overlay_css || '';
-  css.addEventListener('change', () => saveSetting({ overlay_css: css.value }));
-  return card('Overlay appearance', h('div', { class: 'stack' },
-    h('div', { class: 'muted' }, 'On top of the overlay theme above: changes reach every overlay in OBS right away. '
-      + 'Leave a colour at its default to use the theme’s own.'),
-    h('div', { class: 'grid cols-2' },
-      overrideColour(s, 'overlay_accent', 'Overlay accent'), overrideColour(s, 'overlay_accent_2', 'Second accent')),
-    field('Overlay font', h('div', null, font, h('datalist', { id: fontListId }, fonts.map((f) => h('option', { value: f }))))),
-    field('Custom CSS', css, 'Goes on top of everything else, e.g. .card { border-radius: 0; }')));
-
-  function overrideColour(state, key, label) {
-    const value = state.settings[key];
-    const swatch = h('input', { type: 'color', class: 'colour', 'aria-label': label, value: value || '#000000' });
-    const code = h('input', { class: 'input mono', maxlength: '7', 'aria-label': `${label} colour code`, style: { width: '110px' }, value: value || '' });
-    const commit = (v) => saveSetting({ [key]: v });
-    swatch.addEventListener('change', () => { code.value = swatch.value; commit(swatch.value); });
-    code.addEventListener('change', () => {
-      const v = code.value.trim().toLowerCase();
-      if (/^#[0-9a-f]{6}$/.test(v)) { swatch.value = v; commit(v); } else code.value = value || '';
-    });
-    return field(label, h('div', { class: 'row' }, swatch, code,
-      button({ label: 'Reset', small: true, variant: 'ghost', disabled: !value, onClick: () => { swatch.value = '#000000'; code.value = ''; commit(''); } })),
-      value ? '' : 'Using the theme’s own colour.');
   }
 }
 
