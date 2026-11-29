@@ -5,8 +5,8 @@ const path = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
 const out = process.env.CHECK_SHOT || require('node:os').tmpdir();
-const file = path.resolve(__dirname, '..', '..', 'index.html');
-const url = encodeURI('file:///' + file.split(path.sep).join('/'));
+const file = process.env.CHECK_PAGE || path.resolve(__dirname, '..', '..', 'index.html');
+const url = process.env.CHECK_PAGE ? 'file:///' + file.split(path.sep).join('/') : encodeURI('file:///' + file.split(path.sep).join('/'));
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1280, height: 900, show: false, webPreferences: { sandbox: true } });
