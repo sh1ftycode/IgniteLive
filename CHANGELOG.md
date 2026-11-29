@@ -5,6 +5,21 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 1.9.6
+
+### Fixed
+
+- **Updates from 1.9.2, 1.9.3 and 1.9.4 install.** The app used to close and then come back as the old version, because
+  the installer was started while the old Ignite was still closing, and files in use were not replaced. The installer
+  now waits for Ignite to close (up to a minute), then installs and starts the new version. Ignite stops itself if it
+  is still open after that minute.
+- If an update still doesn't install, download `Ignite-Setup-1.9.6.exe` from this release and run it once. Your
+  settings, profiles and keys are kept.
+
+### Also in this release
+
+- Everything in 1.9.5, including the Electron interface (Ignite Desktop) and the PyQt app's installer.
+
 ## 1.9.5
 
 ### New
