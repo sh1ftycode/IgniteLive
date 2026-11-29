@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from ignite_live.controller import Controller, command_config
-from ignite_live.music.commands import CommandKind
+from ignite_live.music import command_list
 from ignite_live.ui.actions import AppActions, action_button
 from ignite_live.ui.kit import Card, PageContainer
 from ignite_live.ui.live_widgets import MusicBar
@@ -33,29 +33,9 @@ from ignite_live.ui.music_player import AppPlayer
 from ignite_live.ui.pages.stream import buttons, note
 from ignite_live.ui.theme import theme_changed
 
-COMMANDS = (
-    (CommandKind.REQUEST, " song - artist", "Request a song, or paste a YouTube link"),
-    (CommandKind.SKIP, "", "Skip your own song; moderators can skip any song"),
-    (CommandKind.REVOKE, "", "Remove your latest request"),
-    (CommandKind.CURRENT, "", "Show what's playing"),
-    (CommandKind.QUEUE, "", "Show how many songs are queued"),
-    (CommandKind.TTS_SKIP, "", "Moderators: stop the message being read aloud"),
-    (CommandKind.CLIP, "", "Moderators: save the last moments as a clip (OBS replay buffer)"),
-    (CommandKind.SCENE, " name", "Moderators: switch OBS scenes"),
-)
-
-
 def command_rows(settings) -> list[tuple[str, str]]:
     """The chat commands as viewers type them, with the streamer's own names."""
-    prefix, aliases = settings.command_prefix or "!", command_config(settings).aliases
-    rows = []
-    for kind, args, meaning in COMMANDS:
-        if kind not in aliases:  # Turned off (e.g. !scene in Preferences → OBS).
-            continue
-        names = aliases[kind]
-        extra = f" (also {', '.join(prefix + n for n in names[1:])})" if len(names) > 1 else ""
-        rows.append((f"{prefix}{names[0]}{args}", meaning + extra))
-    return rows
+    return command_list.command_rows(settings.command_prefix or "!", command_config(settings).aliases)
 
 
 def length(seconds: int | None) -> str:

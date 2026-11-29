@@ -20,7 +20,7 @@ const TITLES = {
 const TABS = [
   ['general', 'General'], ['commands', 'Commands'], ['messages', 'Messages'], ['music', 'Music & requests'],
   ['speech', 'Text to speech'], ['moderation', 'Moderation'], ['panic', 'Panic button'], ['points', 'Points'],
-  ['profiles', 'Profiles'], ['advanced', 'Advanced'],
+  ['profiles', 'Profiles'], ['advanced', 'Advanced'], ['about', 'About'],
 ];
 
 /** Which tab a setting belongs to; anything unclaimed goes to Advanced. */
@@ -70,6 +70,7 @@ export default function preferences(ctx) {
       points: () => points(s),
       profiles: () => profilesSection(),
       advanced: () => advanced(s, local),
+      about: () => aboutSection(ctx, s),
     }[local.tab];
     return section ? section() : null;
   });
@@ -302,6 +303,22 @@ function points(s) {
       num('cost_request', 'A song request', '0 means free.'), num('cost_bump', 'Jumping the queue'),
       num('cost_say', 'Having Ignite say something'), num('cost_sound', 'Playing a sound'))),
   ];
+}
+
+/** Version, what Ignite is, the folders it keeps its files in, and the places to get help. The same as the PyQt About. */
+function aboutSection(ctx, s) {
+  const folders = s.folders || {};
+  const version = h('h2', null, 'Ignite');
+  window.ignite.info().then((info) => { version.textContent = `Ignite ${info.version}`; }).catch(() => {});
+  return card(null, h('div', { class: 'stack' }, version,
+    h('p', { class: 'muted' }, 'Stream keys, OBS control, TikTok, Twitch and YouTube chat, song requests, and text to speech in one app.'),
+    h('div', { class: 'row wrap' },
+      button({ label: 'Setup guide', onClick: () => ctx.go('setup') }),
+      button({ label: 'Check for updates', onClick: () => act(() => window.ignite.update('check')) }),
+      button({ label: 'Open log folder', onClick: () => act(() => window.ignite.openLogs()) }),
+      button({ label: 'Open Ignite folder', icon: 'external', onClick: () => act(() => window.ignite.call('open_folder', { which: 'ignite' })) })),
+    h('div', { class: 'muted small mono ellipsis' }, `Settings: ${folders.settings || ''}`),
+    h('div', { class: 'muted small mono ellipsis' }, `Log: ${folders.logs ? `${folders.logs}/ignite.log` : ''}`)));
 }
 
 function profilesSection() {

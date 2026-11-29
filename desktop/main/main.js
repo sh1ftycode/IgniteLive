@@ -5,13 +5,17 @@ const fs = require('node:fs');
 const {
   app, BrowserWindow, Menu, dialog, Notification, Tray, clipboard, ipcMain, nativeImage, net, protocol, screen, session, shell,
 } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const { Backend } = require('./backend');
 const { BridgeClient } = require('./bridge-client');
 const { Prefs } = require('./prefs');
 const security = require('./security');
 const validate = require('./validate');
+const { createUpdater } = require('./updater');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
+// The settings, profiles and logs are the PyQt app's folder, so both builds share them. Named by the old product name.
+if (!process.env.IGNITE_CONFIG_DIR) app.setPath('userData', path.join(app.getPath('appData'), 'Ignite'));
 const REPO_ROOT = path.join(__dirname, '..', '..');
 const BATCH_MS = 60; // Chat can arrive many times a second: the window gets it a few times a second instead.
 
@@ -27,6 +31,7 @@ let latest = null; // The most recent full state: what the menu and tray decide 
 let pending = [];
 let flushTimer = null;
 let prefs = null;
+let updater = null; // Only in the installed app: electron-updater has nothing to check from source.
 const backend = new Backend({
   packaged: app.isPackaged,
   resourcesPath: process.resourcesPath,
@@ -66,7 +71,43 @@ function onEvent(message) {
   else if (message.t === 'notice' && message.d.level === 'error' && !(win && win.isFocused())) {
     if (Notification.isSupported()) new Notification({ title: 'Ignite', body: message.d.text }).show();
   }
+  if (message.t === 'state' || (message.t === 'patch' && TRAY_KEYS.has(message.k))) refreshTray();
   send(message);
+}
+
+const TRAY_KEYS = new Set(['live', 'panic', 'tts_muted']); // What the tray menu's labels show.
+
+/** The core's command, or nothing when the core is not running: a tray click must never break the app. */
+function command(name, args = {}) {
+  try {
+    core().post('/command', { name, args }).catch((error) => log(`Command ${name} failed: ${error.message}`));
+  } catch (error) {
+    log(`Command ${name} not sent: ${error.message}`);
+  }
+}
+
+// The tray menu: the go-live essentials, as the PyQt tray had them. Its labels follow the state.
+
+function refreshTray() {
+  if (!tray || !latest) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: win && win.isVisible() ? 'Hide Ignite' : 'Show Ignite', click: toggleWindow },
+    { type: 'separator' },
+    { label: latest.live ? 'Stop streaming' : 'Start streaming', click: () => command('toggle_stream') },
+    { label: 'Start or stop recording', click: () => command('toggle_record') },
+    { label: 'Save replay', click: () => command('save_replay') },
+    { type: 'separator' },
+    { label: 'Pop-out chat', click: () => openPopout() },
+    { label: latest.tts_muted ? 'Unmute text to speech' : 'Mute text to speech', click: () => command('mute_tts', { muted: !latest.tts_muted }) },
+    { label: latest.panic ? 'End panic mode' : 'Panic', click: () => command(latest.panic ? 'resume' : 'panic') },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() },
+  ]));
+}
+
+function toggleWindow() {
+  if (win && win.isVisible()) win.hide();
+  else showWindow();
 }
 
 // The core and the stream of what it reports.
@@ -317,12 +358,8 @@ function createTray() {
     return;
   }
   tray.setToolTip('Ignite');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Ignite', click: showWindow },
-    { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() },
-  ]));
-  tray.on('click', showWindow);
+  refreshTray();
+  tray.on('click', toggleWindow);
 }
 
 function createMenu() {
@@ -338,12 +375,22 @@ function createMenu() {
         { label: 'Live Chat', accelerator: 'CmdOrCtrl+3', click: go('chat') },
         { label: 'Alerts', accelerator: 'CmdOrCtrl+4', click: go('alerts') },
         { label: 'Overlays', accelerator: 'CmdOrCtrl+5', click: go('overlays') },
+        { label: 'Preferences', accelerator: 'CmdOrCtrl+,', click: go('preferences') },
         { type: 'separator' },
         { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
         ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'toggleDevTools' }, { role: 'reload' }]),
       ],
     },
-    { label: 'Help', submenu: [{ label: 'Setup guide', click: go('setup') }] },
+    {
+      label: 'Help',
+      submenu: [
+        { label: 'Setup guide', accelerator: 'F1', click: go('setup') },
+        { label: 'Check for Updates', click: () => checkForUpdates() },
+        { label: 'Open Log Folder', click: openLogFolder },
+        { type: 'separator' },
+        { role: 'about' },
+      ],
+    },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -380,7 +427,50 @@ function handleOnWindow(channel, fn) {
 function registerIpc() {
   handle('ignite:state', async () => {
     latest = await core().get('/state');
-    return latest;
+    return updater ? { ...latest, update: updater.state } : latest; // The window may reload: it needs the update too.
+  });
+  handle('ignite:update', async (action) => {
+    if (!updater) throw new Error('Updates are only available in the installed Ignite.');
+    if (action === 'check') updater.check(true);
+    else if (action === 'download') updater.download();
+    else if (action === 'restart') {
+      if (!updater.installNow()) throw new Error('No update is ready yet.');
+      quitting = true;
+      await stopEverything();
+      handOverToInstaller(true);
+    } else throw new validate.InvalidMessage('bad update action');
+    return true;
+  });
+  handle('ignite:save-text', async (request) => {
+    const name = validate.text(request && request.name, 120).replace(/[\/:*?"<>|]/g, '_');
+    const text = validate.text(request && request.text, 2_000_000);
+    const ext = (path.extname(name).replace('.', '') || 'txt').toLowerCase();
+    const result = await dialog.showSaveDialog(win || undefined, {
+      defaultPath: name, filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    await fs.promises.writeFile(result.filePath, text, 'utf8');
+    return path.basename(result.filePath);
+  });
+  handle('ignite:open-text', async () => {
+    const result = await dialog.showOpenDialog(win || undefined, {
+      properties: ['openFile'], filters: [{ name: 'Ignite file', extensions: ['json'] }],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    const file = result.filePaths[0];
+    if ((await fs.promises.stat(file)).size > 2_000_000) throw new Error("That file is too big to be an Ignite file.");
+    return fs.promises.readFile(file, 'utf8');
+  });
+  handle('ignite:feedback', async () => {
+    const result = await core().post('/query', { name: 'feedback_link', args: {} });
+    const url = result && result.data && result.data.url;
+    if (!url || !security.isOpenableUrl(url)) throw new Error('Feedback is not available in this version.');
+    await shell.openExternal(url);
+    return true;
+  });
+  handle('ignite:open-logs', () => {
+    openLogFolder();
+    return true;
   });
   handle('ignite:command', (message) => core().post('/command', validate.request(message)));
   handle('ignite:call', (message) => core().post('/call', validate.request(message)));
@@ -445,6 +535,45 @@ function registerIpc() {
   });
 }
 
+// Updates: only the installed app updates itself (see main/updater.js). From source, they say so.
+
+function startUpdates() {
+  if (!app.isPackaged) return;
+  updater = createUpdater({
+    autoUpdater,
+    currentVersion: app.getVersion(),
+    autoEnabled: () => !!(latest && latest.settings && latest.settings.auto_update),
+    onState: (state) => send({ t: 'patch', k: 'update', d: state }),
+    notify: (level, text) => send({ t: 'notice', d: { level, text } }),
+    log,
+  });
+  updater.start();
+}
+
+function checkForUpdates() {
+  if (updater) updater.check(true);
+  else dialog.showMessageBox({ type: 'info', title: 'Ignite', message: 'Updates are only available in the installed Ignite.' });
+}
+
+/** Stops the chat pop-out and the core. Resolves once the core has stopped. */
+function stopEverything() {
+  closePopout();
+  if (client) client.close();
+  return backend.stop();
+}
+
+/** Hands over to the downloaded update. The caller has stopped the core already, so nothing stays locked. */
+function handOverToInstaller(relaunch) {
+  autoUpdater.quitAndInstall(true, relaunch);
+  setTimeout(() => app.exit(0), 10_000); // If the installer did not start, Ignite must still close.
+}
+
+function openLogFolder() {
+  const dir = path.join(app.getPath('userData'), 'logs');
+  fs.mkdirSync(dir, { recursive: true });
+  shell.openPath(dir);
+}
+
 // Start up and shut down.
 
 function pictures() {
@@ -486,6 +615,7 @@ if (!app.requestSingleInstanceLock()) {
     createTray();
     createWindow();
     backend.start();
+    startUpdates();
   });
   app.on('window-all-closed', () => {
     if (quitting || !tray) app.quit();
@@ -495,8 +625,9 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting) return;
     quitting = true;
     event.preventDefault();
-    closePopout();
-    if (client) client.close();
-    backend.stop().finally(() => app.exit(0));
+    stopEverything().finally(() => {
+      if (updater && updater.installOnQuit()) handOverToInstaller(false);
+      else app.exit(0);
+    });
   });
 }

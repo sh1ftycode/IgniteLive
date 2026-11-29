@@ -1,9 +1,11 @@
 import { h } from '../dom.js';
-import { accessText, act, badge, button, card, dot, field, liveView, saveSetting, settingText, settingToggle, statusKind, toast } from '../ui.js';
+import { accessText, act, ask, badge, button, card, copyButton, dot, field, liveView, saveSetting, select, settingText, settingToggle, statusKind, toast } from '../ui.js';
 import { confirm } from '../confirm.js';
+import { mask } from './overlays.js';
 
 export default function integrations(ctx) {
   const el = h('div', { class: 'page' });
+  const local = { page: 'nowplaying', api: null, revealed: null };
   const redraw = liveView(el, () => {
     const s = ctx.store.state;
     return [
@@ -12,9 +14,79 @@ export default function integrations(ctx) {
       h('div', { class: 'grid cols-2' }, obs(s), tiktok(s)),
       h('div', { class: 'grid cols-2' }, discord(s), presence(s)),
       h('div', { class: 'grid cols-2' }, minecraft(s)),
+      h('div', { class: 'page-head' }, h('div', null, h('h2', null, 'Widgets and API'))),
+      h('div', { class: 'grid cols-2' }, hostedCard(s, local, redraw), localCard(s, local, redraw)),
     ];
   });
-  return { el, watch: ['status', 'settings', 'secrets', 'streamlabs', 'obs', 'presence'], update: redraw };
+  // The addresses carry keys, so they are asked for once here rather than kept in the state.
+  ask('api_addresses', {}, 'The API addresses could not be loaded.').then((result) => {
+    if (result && result.data) { local.api = result.data; redraw(); }
+  });
+  return { el, watch: ['status', 'settings', 'secrets', 'streamlabs', 'obs', 'presence', 'links', 'ignite_account', 'tiktok_account'], update: redraw };
+}
+
+/** The overlay links from your Ignite account (they work from any PC) and what goes with them. */
+function hostedCard(s, local, redraw) {
+  const on = !!(s.settings.hosted_widgets && s.settings.hosted_base);
+  const signedIn = !!s.ignite_account;
+  const links = s.links || {};
+  const link = on && links[local.page] ? links[local.page].url : '';
+  const state = on ? 'Active: these links work from any PC.'
+    : signedIn ? 'Getting your links…' : 'Sign in to your Ignite account to get your overlay links.';
+  return card('Overlay links', h('div', { class: 'stack' },
+    h('div', { class: 'row between wrap' }, h('span', null, state),
+      signedIn ? null : button({ label: 'Sign in', variant: 'primary', small: true, onClick: () => act(() => window.ignite.call('account_browser_sign_in')) })),
+    h('div', { class: 'muted small' }, signedIn ? `Signed in as ${s.ignite_account.username}` : 'Not signed in'),
+    field('Widget', select(Object.entries(links).map(([k, l]) => [k, l.title]), local.page, (v) => { local.page = v; redraw(); }, 'Widget')),
+    on && link ? h('div', { class: 'field' }, h('label', null, 'Browser Source URL'),
+      h('div', { class: 'row' }, h('span', { class: 'mono ellipsis' }, mask(link)), copyButton(() => link, 'Copy URL'))) : null,
+    on ? h('div', { class: 'row wrap' },
+      copyButton(() => `<script src="${s.settings.hosted_base}/ignite.js"></script>`, 'Copy custom widget script'),
+      s.settings.hosted_api ? copyButton(() => s.settings.hosted_api, 'Copy API address') : null) : null,
+    h('div', { class: 'row wrap' },
+      button({ label: 'New links', small: true, onClick: async () => {
+        if (await confirm('Replace every hosted link?', 'The old ones stop working right away, so paste the new ones into your streaming apps.', 'Replace')) {
+          await act(() => window.ignite.call('new_hosted_links'), { ok: 'New links made. Paste them into OBS.' });
+        }
+      } }),
+      button({ label: 'New control key', small: true, title: 'Widgets using the old key can’t run commands any more', onClick: async () => {
+        if (await confirm('Make a new control key for hosted widgets?', 'Widgets using the old one can’t run commands any more.', 'Make key')) {
+          await act(() => window.ignite.call('new_hosted_control_key'), { ok: 'New control key made.' });
+        }
+      } }),
+      button({ label: 'My account', small: true, title: 'Opens your Ignite account in your browser, signed in', onClick: () => act(() => window.ignite.call('account_open_page')) }))));
+}
+
+/** The API on this PC: its events address, its control key (shown only when you ask), and an example command. */
+function localCard(s, local, redraw) {
+  const api = local.api || {};
+  const reveal = async () => {
+    if (local.revealed) { local.revealed = null; redraw(); return; }
+    const result = await act(() => window.ignite.call('reveal_api_key'));
+    if (result && result.key) { local.revealed = result.key; redraw(); }
+  };
+  const newKey = async () => {
+    if (await confirm('Make a new control key for this PC?', 'Apps and buttons using the old one can’t run commands any more. Events keep working.', 'Make key')) {
+      local.revealed = null;
+      await act(() => window.ignite.call('new_api_key'), { ok: 'New control key made.' });
+    }
+  };
+  return card('On this PC', h('div', { class: 'stack' },
+    h('div', { class: 'muted' }, 'Other apps on this PC can read Ignite’s events and send it commands.'),
+    h('div', { class: 'field' }, h('label', null, 'Events'), h('div', { class: 'row' }, copyButton(() => api.events || '', 'Copy address'))),
+    h('div', { class: 'field' }, h('label', null, 'Control key'),
+      h('div', { class: 'row' }, h('span', { class: 'mono ellipsis' }, local.revealed || '••••••••'),
+        button({ label: local.revealed ? 'Hide' : 'Show', small: true, onClick: reveal }),
+        local.revealed ? copyButton(() => local.revealed, 'Copy') : null,
+        button({ label: 'New…', small: true, variant: 'ghost', title: 'Whatever has the old key can’t run commands any more', onClick: newKey }))),
+    h('div', { class: 'field' }, h('label', null, 'Example command'), h('div', { class: 'row' }, copyButton(() => api.command || '', 'Copy command')))));
+}
+
+function tiktokAccount(s) {
+  const ta = s.tiktok_account || {};
+  return h('div', { class: 'row wrap' }, dot(ta.connected ? 'ok' : ''),
+    h('span', null, ta.connected ? `TikTok account: @${ta.username}` : 'TikTok account: not signed in'),
+    button({ label: 'My account', small: true, onClick: () => act(() => window.ignite.call('account_open_page')) }));
 }
 
 /** A secret (password, key, link) goes to the system keychain and is never shown again, only whether one is saved. */
@@ -44,6 +116,7 @@ function tiktok(s) {
   return card('TikTok & Streamlabs', h('div', { class: 'stack' },
     h('div', { class: 'row' }, dot(sl ? (sl.can_be_live ? 'ok' : 'warn') : ''),
       h('span', null, sl ? `Streamlabs: ${sl.username}` : 'Streamlabs: not signed in')),
+    tiktokAccount(s),
     h('div', { class: 'muted' }, 'Ignite asks Streamlabs for a TikTok stream key on your behalf. This is separate from your Ignite account, and Ignite never sees your TikTok password.'),
     sl ? h('div', { class: 'row' }, badge(sl.can_be_live ? 'Can go live' : 'Not confirmed', sl.can_be_live ? 'ok' : 'warn'),
       h('span', { class: 'muted small' }, accessText(sl.status, sl.can_be_live))) : null,

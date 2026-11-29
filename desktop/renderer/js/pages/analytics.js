@@ -1,6 +1,7 @@
 import { h, replace } from '../dom.js';
 import { duration, number } from '../format.js';
 import { act, ask, button, card, empty, liveView, seg } from '../ui.js';
+import { confirm } from '../confirm.js';
 
 const METRICS = [
   ['peak_viewers', 'Peak viewers', 'The most people watching at one moment.'],
@@ -22,7 +23,7 @@ export default function analytics(ctx) {
     replace(detailBox, h('div', { class: 'skeleton', style: { height: '200px' } }));
     const result = await ask('report', { started }, 'That stream could not be opened.');
     local.detail = result && result.ok ? result.data : null;
-    replace(detailBox, local.detail ? reportDetail(local.detail) : h('div', { class: 'note' }, 'That report could not be opened.'));
+    replace(detailBox, local.detail ? reportDetail(local.detail, () => { local.detail = null; replace(detailBox); }) : h('div', { class: 'note' }, 'That report could not be opened.'));
     detailBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
 
@@ -66,7 +67,8 @@ function toMs(started) {
 
 function header() {
   return h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Analytics'),
-    h('p', null, 'Summaries of the streams Ignite recorded on this PC.')));
+    h('p', null, 'Summaries of the streams Ignite recorded on this PC.')),
+  button({ label: 'Open streams folder', icon: 'external', small: true, onClick: () => act(() => window.ignite.call('open_folder', { which: 'streams' })) }));
 }
 
 function dateOf(started) {
@@ -74,7 +76,8 @@ function dateOf(started) {
   return Number.isFinite(ms) ? new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Unknown date';
 }
 
-function reportDetail(d) {
+function reportDetail(d, onDeleted) {
+  const fileStem = `stream-${new Date(toMs(d.started)).toISOString().slice(0, 16).replace(/[:T]/g, '-')}`;
   return card(d.title || 'That stream', h('div', { class: 'stack' },
     h('div', { class: 'grid cols-4' }, METRICS.map(([key, text]) => h('div', { class: 'stat' },
       h('div', { class: 'label' }, text), h('div', { class: 'value' }, number(d[key]))))),
@@ -87,9 +90,16 @@ function reportDetail(d) {
     d.songs && d.songs.length ? section('Songs', d.songs.map(windowRow)) : null,
     d.games && d.games.length ? section('Games', d.games.map(windowRow)) : null,
     d.clips && d.clips.length ? section('Clips saved', d.clips.map((clip) => h('div', { class: 'list-row' },
-      h('div', { style: { flex: 1 } }, clip.text || 'Clip'), h('span', { class: 'muted small' }, `minute ${Math.round(clip.t ?? 0)}`)))) : null,
-    h('div', { class: 'row' }, button({ label: 'Copy as a spreadsheet', icon: 'copy',
-      onClick: () => act(() => window.ignite.copy(d.csv), { ok: 'Copied. Paste it into a spreadsheet.' }) }))));
+      h('div', { style: { flex: 1 } }, clip.text || 'Clip'), h('span', { class: 'muted small' }, `minute ${Math.round(clip.t ?? 0)}`),
+      clip.path ? button({ label: 'Open', small: true, onClick: () => act(() => window.ignite.call('open_clip', { path: clip.path })) }) : null))) : null,
+    h('div', { class: 'row wrap' },
+      button({ label: 'Copy as a spreadsheet', icon: 'copy', onClick: () => act(() => window.ignite.copy(d.csv), { ok: 'Copied. Paste it into a spreadsheet.' }) }),
+      button({ label: 'Export CSV', icon: 'download', small: true, onClick: () => act(() => window.ignite.saveTextFile(`${fileStem}.csv`, d.csv)) }),
+      button({ label: 'Delete report', icon: 'trash', variant: 'danger', small: true, onClick: async () => {
+        if (!await confirm('Delete this stream’s report?', 'Clips stay where they are.', 'Delete')) return;
+        const done = await act(() => window.ignite.call('delete_report', { started: d.started }), { ok: 'Report deleted.' });
+        if (done) onDeleted();
+      } }))));
 }
 
 function section(title, rows) {

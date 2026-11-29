@@ -5,6 +5,58 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 1.9.5
+
+### New
+
+- **The Electron interface does what the PyQt app did.** Every page is in it, and it now has the controls that were
+  only in the PyQt app:
+  - **Updates.** Ignite checks for new versions, downloads them in the background, and installs them when you quit.
+    **Restart and update** installs right away. What's new shows the release notes. Turn it off in Preferences → General.
+  - **Tray.** Start or stop streaming, record, save a replay, pop-out chat, mute speech, and Panic, from the tray.
+  - **Stream Control.** Stopping asks first. Ending the LIVE asks first. **Check first** runs the pre-stream checks,
+    and Go Live asks before starting when a check fails. **Update while live** is there behind the experimental setting.
+    A Streamlabs token can be used if browser sign-in fails.
+  - **Live Chat.** Connect and disconnect each platform, or all of them. Send to TikTok chat. Show or hide comments,
+    gifts, follows and joins. Text size, mute speech and skip message. Right-click a viewer to block them, moderate
+    them on TikTok, or copy their name.
+  - **Alerts.** Activity (follows, gifts and shares since Ignite opened) and Sounds (play, open the folder, refresh)
+    tabs. Duplicate, import and export rules. Add the Auto-Clip or TT Interactive rules. A simulate dialog for
+    testing offline, with roles, gift combos and viewer counts.
+  - **Viewers.** A Points tab for earning, spending and sound prices. The full TikTok moderation menu: moderator,
+    mute for 30 seconds, 5 minutes or the LIVE, kick and let back in.
+  - **Overlays.** Each overlay's description and URL options, a theme for its link, whether it is open in OBS, and
+    sample tests for every overlay that has one. Add all overlays to OBS.
+  - **Analytics.** Export a stream as CSV, delete a report, open a saved clip, and open the streams folder.
+  - **API & Integrations.** Overlay links from your account, New links and New control key, and the API on this PC
+    with its events address, control key and example command. TikTok account status.
+  - **Overview.** Viewers, chat per minute, gifts and new followers. Switch scenes. A chat box. The command bar.
+  - **Music.** The chat commands, as viewers type them.
+  - **Games.** Save, Test and Start from each game's settings. Open the images folder for a boss picture.
+  - **Preferences.** An About page with the version, the setup guide, the update check, and the folders.
+  - **Help.** Feedback & requests opens the feedback form on your Ignite account.
+- **Linux.** The Electron interface builds an AppImage.
+- **A separate Electron installer.** It is **Ignite Desktop**: `Ignite-Desktop-Setup-1.9.5.exe` on Windows, and
+  `Ignite-Desktop-1.9.5-<arch>.AppImage` on Linux. It installs to its own folder, so it can sit next to the PyQt app.
+  Both use the same settings, profiles and logs in `%APPDATA%\Ignite` (or `~/.config/ignite` on Linux).
+- **A macOS build of the Electron interface** (unsigned, and not yet tried on a Mac).
+
+### Changed
+
+- The PyQt app is unchanged, and its installer and updater work as before.
+- Tag builds now include the Electron interface. Its installers and update information (`latest*.yml`) are attached to
+  the release.
+- Chat lines carry the viewer's key so moderation can find them. Overlays receive the same key; they do not use it.
+
+### Fixed
+
+- The **Open folder** buttons (sounds, images, streams, Ignite) did nothing. They open the folder now.
+
+### Not in this release
+
+- A native Android app. Android still runs the web dashboard in a window. A native app is planned for V2.
+- A Linux-specific layout. Linux runs the same Electron interface.
+
 ## 1.9.4
 
 ### New

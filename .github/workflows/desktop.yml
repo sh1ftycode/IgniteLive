@@ -1,9 +1,10 @@
-# Builds the Electron version of Ignite (Windows installer, macOS dmg, Linux AppImage) as downloadable artifacts.
-# Manual only: it does not publish a release, so the update channel people are on is not touched.
+# Builds the Electron version of Ignite (Windows installer, macOS dmg, Linux AppImage). Run by hand, and by the
+# release workflow on a version tag, which attaches its files (and the update metadata) to the GitHub release.
 name: Desktop (Electron)
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -80,4 +81,6 @@ jobs:
             desktop/dist/*.exe
             desktop/dist/*.dmg
             desktop/dist/*.AppImage
+            desktop/dist/*.yml
+            desktop/dist/*.blockmap
           if-no-files-found: error

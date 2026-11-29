@@ -61,8 +61,13 @@ export default function music(ctx) {
           h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Shuffle'), toggle(draft.shuffle, (on) => { draft.shuffle = on; return true; }, 'Shuffle'),
             button({ label: 'Start playlist', small: true, onClick: () => act(() => window.ignite.call('load_playlist', { link: draft.playlist, shuffle: draft.shuffle })) }),
             s.playlist ? button({ label: 'Stop', small: true, onClick: run('stop_playlist') }) : null)))),
+      card('Chat commands', h('div', { class: 'stack' },
+        (s.music_commands || []).length ? h('div', { class: 'list' }, s.music_commands.map((r) => h('div', { class: 'list-row' },
+          h('span', { class: 'mono', style: { minWidth: '180px' } }, r.command), h('span', { class: 'muted small' }, r.meaning))))
+          : empty('No commands are on', 'Turn them on in Preferences › Commands.'),
+        h('div', { class: 'muted small' }, 'Rename commands in Preferences. Who may request, cooldowns and limits are in Music & requests. They work on TikTok, Twitch and YouTube.'))),
       h('div', { class: 'note' }, `Who may request and how many are set in Preferences › Music & requests. Up to ${number(s.settings.max_queue)} songs can wait at once.`),
     ];
   });
-  return { el, watch: ['queue', 'playlist', 'settings', 'radio'], update: redraw };
+  return { el, watch: ['queue', 'playlist', 'settings', 'radio', 'music_commands'], update: redraw };
 }

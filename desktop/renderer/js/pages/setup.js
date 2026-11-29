@@ -3,7 +3,7 @@ import { h, replace } from '../dom.js';
 import { act, ask, button, card, dot, empty, field, platformName, saveSetting, select, statusKind, toast } from '../ui.js';
 import { secretField } from './integrations.js';
 
-const STEPS = ['Welcome', 'Your channels', 'OBS', 'Tune OBS', 'Go live'];
+const STEPS = ['Welcome', 'Your channels', 'Pick a look', 'OBS', 'Tune OBS', 'Go live'];
 
 export default function setup(ctx) {
   const local = { step: 0, values: {}, tune: null, chosen: new Set(), upload: 'unknown', busy: false };
@@ -15,7 +15,7 @@ export default function setup(ctx) {
       h('div', { class: 'steps', 'aria-label': `Step ${local.step + 1} of ${STEPS.length}` },
         STEPS.map((_, i) => h('i', { class: i <= local.step ? 'done' : '' }))),
       h('div', null, h('h1', null, STEPS[local.step]), h('p', { class: 'muted' }, `Step ${local.step + 1} of ${STEPS.length}`)),
-      h('div', { class: 'stack' }, [welcome, channels, obs, tune, finish][local.step](s, ctx, local, draw)),
+      h('div', { class: 'stack' }, [welcome, channels, look, obs, tune, finish][local.step](s, ctx, local, draw)),
       h('div', { class: 'row between' },
         button({ label: 'Back', variant: 'ghost', disabled: local.step === 0, onClick: () => { local.step -= 1; draw(); } }),
         h('div', { class: 'row' },
@@ -52,10 +52,26 @@ function channels(s, ctx, local) {
     ['youtube', 'youtube_channel', 'Your YouTube @handle or link']].map(([key, setting, hint]) => {
     const input = h('input', { class: 'input', value: s.settings[setting] || '', placeholder: hint, spellcheck: 'false', 'aria-label': platformName(key) });
     input.addEventListener('input', () => { local.values[setting] = input.value.trim(); });
-    return field(platformName(key), input);
+    const connect = button({ label: 'Connect', small: true, onClick: async () => {
+      const name = input.value.trim().replace(/^@/, key === 'youtube' ? '@' : '');
+      if (!name) { toast(`Enter your ${platformName(key)} name first.`, 'error'); return; }
+      await act(() => window.ignite.call('connect_platform', { platform: key, name }));
+    } });
+    return field(platformName(key), h('div', { class: 'row' }, input, connect));
   });
   return [h('div', { class: 'muted' }, 'Add the channels you stream on. You can leave any of them empty.'),
     h('div', { class: 'grid cols-3' }, rows)];
+}
+
+/** The overlay look for every overlay at once (the same as Overlays → Look). More themes are in Overlays. */
+function look(s, ctx) {
+  return [
+    h('div', null, 'Pick how your overlays look. You can change it any time, and it applies to every overlay at once.'),
+    card(null, h('div', { class: 'stack' },
+      field('Overlay look', select(Object.entries(s.themes || {}), s.overlay_theme,
+        (v) => act(() => window.ignite.command('set_overlay_theme', { theme: v })), 'Overlay look')),
+      h('div', { class: 'row' }, button({ label: 'Browse themes', icon: 'themes', onClick: () => ctx.go('themes') })))),
+  ];
 }
 
 function obs(s) {
@@ -66,6 +82,11 @@ function obs(s) {
       h('div', { class: 'row' }, dot(statusKind(st.state)), h('span', null, s.obs && s.obs.connected ? 'OBS is connected.' : st.detail || 'OBS is not connected yet.'),
         button({ label: 'Try again', small: true, icon: 'refresh', onClick: () => act(() => window.ignite.call('reconnect_obs')) })),
       secretField('obs_password', 'OBS password', s.secrets && s.secrets.obs_password))),
+    card('Overlays in OBS', h('div', { class: 'stack' },
+      h('div', { class: 'muted small' }, 'Add every Ignite overlay to your current scene as a browser source. Ignite never adds one that is already there.'),
+      h('div', { class: 'row' }, button({ label: 'Add my overlays to OBS', variant: 'primary', off: s.obs && s.obs.connected ? '' : 'Connect OBS first',
+        onClick: () => act(() => window.ignite.call('add_overlays', { pages: Object.keys(s.links || {}), scene: (s.obs && s.obs.scene) || '' }),
+          { ok: 'Asked OBS to add your overlays.' }) })))),
   ];
 }
 
@@ -133,6 +154,14 @@ function finish(s, ctx) {
         button({ label: 'Check Streamlabs Access', icon: 'external', onClick: () => act(() => window.ignite.openExternal('tiktok_access')) }),
         button({ label: 'Open Stream Control', icon: 'stream', onClick: async () => { await saveSetting({ setup_done: true }); ctx.go('stream'); } })),
       h('div', { class: 'muted small' }, 'Opening TikTok’s page does not grant access by itself. TikTok decides who may stream from a computer.'))),
+    card('Test before you go live', h('div', { class: 'stack' },
+      h('div', { class: 'muted small' }, 'Sample alerts and viewers appear on your overlays. Nothing here counts in reports or points.'),
+      h('div', { class: 'row wrap' },
+        button({ label: 'Send test alert', onClick: async () => {
+          await act(() => window.ignite.command('simulate', { kind: 'gift', user: 'Test viewer', gift: 'Rose', count: 5, diamonds: 1 }));
+          await act(() => window.ignite.command('simulate', { kind: 'follow', user: 'Another viewer' }));
+        } }),
+        button({ label: 'What viewers will see', onClick: () => act(() => window.ignite.call('test_points')) })))),
     card('Overlays', h('div', { class: 'row between' }, h('div', null, 'Add chat, alerts and music to your scene.'),
       button({ label: 'Get overlay links', icon: 'overlays', onClick: async () => { await saveSetting({ setup_done: true }); ctx.go('overlays'); } }))),
     card('One last look', h('div', { class: 'row between' }, h('div', null, 'Ignite can check everything over before you go live.'),

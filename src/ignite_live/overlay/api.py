@@ -92,8 +92,8 @@ COMMANDS: dict[str, Command] = {
     "connect_chat": Command((), "Connect every chat that has a name set"),
     "disconnect_chat": Command(("platform",), "Disconnect one chat (tiktok, twitch, youtube), or all of them"),
     "clear_chats": Command((), "Clear the chat panel, the pop-out and the chat overlays"),
-    "simulate": Command(("kind", "user", "text", "gift", "count", "diamonds", "platform"),
-                        "Send a test event (comment, gift, follow, like, share, join) through Ignite"),
+    "simulate": Command(("kind", "user", "text", "gift", "count", "diamonds", "platform", "role", "streaking"),
+                        "Send a test event (comment, gift, follow, like, share, join, viewers) through Ignite"),
     # Alerts and text to speech.
     "alert": Command(("title", "text", "image", "sound", "volume"), "Show an alert on the Alerts overlay"),
     "play_sound": Command(("name", "volume"), "Play a sound from Ignite's sounds folder through the overlays"),
@@ -203,7 +203,7 @@ def int_arg(args: dict, key: str, default: int, low: int, high: int) -> int:
     return max(low, min(high, int(value)))
 
 
-SIMULATED_KINDS = ("comment", "gift", "follow", "like", "share", "join")
+SIMULATED_KINDS = ("comment", "gift", "follow", "like", "share", "join", "viewers")
 
 
 def simulated_event(args: dict) -> ChatEvent:
@@ -215,13 +215,19 @@ def simulated_event(args: dict) -> ChatEvent:
     platform = str(args.get("platform", "tiktok"))
     if platform not in ("tiktok", "twitch", "youtube"):
         raise ValueError("The platform is tiktok, twitch or youtube.")
-    user = ChatUser("test-" + name.lower().replace(" ", "-")[:30], name, is_follower=True, platform=platform)
+    if kind == "viewers":
+        return ViewerCount(int_arg(args, "count", 25, 0, 1_000_000), platform)
+    role = str(args.get("role", "follower"))
+    if role not in ("viewer", "follower", "mod"):
+        role = "follower"
+    user = ChatUser("test-" + name.lower().replace(" ", "-")[:30], name, is_moderator=role == "mod",
+                    is_follower=role in ("follower", "mod"), platform=platform)
     count = int_arg(args, "count", 1, 1, 10_000)
     if kind == "comment":
         return ChatComment(user, text_arg(args, "text", 300) or "Hello from the API!", int(time.time() * 1000))
     if kind == "gift":
         return ChatGift(user, text_arg(args, "gift", 60) or "Rose", count,
-                        diamonds=int_arg(args, "diamonds", 1, 0, 100_000))
+                        diamonds=int_arg(args, "diamonds", 1, 0, 100_000), streaking=args.get("streaking") is True)
     if kind == "follow":
         return ChatFollow(user)
     if kind == "like":

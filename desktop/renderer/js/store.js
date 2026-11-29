@@ -1,6 +1,7 @@
 // One place for everything the interface shows. The core is the source of truth: this only mirrors what it sends.
 // Pages watch the parts they use, and only those parts cause them to redraw.
 
+const ACTIVITY_KEPT = 300; // Follows, gifts and shares shown on Alerts > Activity.
 export const CHAT_KEPT = 500;
 export const NOTICES_KEPT = 50;
 
@@ -51,6 +52,10 @@ export function createStore() {
       case 'chat':
         state.chat = state.chat.length >= CHAT_KEPT ? [...state.chat.slice(-(CHAT_KEPT - 1)), message.d] : [...state.chat, message.d];
         notify(['chat']);
+        break;
+      case 'activity':
+        state.activity = [...(state.activity || []), message.d].slice(-ACTIVITY_KEPT);
+        notify(['activity']);
         break;
       case 'chat_history':
         state.chat = message.d.slice(-CHAT_KEPT);

@@ -466,7 +466,7 @@ class Controller(QObject):
         # What the API (and the web dashboard, through the relay when remote control is on) shows.
         self.stats_changed.connect(lambda snapshot: self._publish("stats", snapshot))
         self.status_changed.connect(lambda _change: self._publish("status", self._statuses_payload()))
-        self.chat_event.connect(lambda event: (lambda line: line and self._publish("chat", line))(chat_payload(event)))
+        self.chat_event.connect(self._chat_published)
         self.queue_changed.connect(lambda snapshot: self._publish("queue", snapshot))
         self.queue_changed.connect(lambda _snapshot: self._playback_changed())
         self.panic_changed.connect(lambda _on: self._playback_changed())
@@ -1093,6 +1093,10 @@ class Controller(QObject):
         self.sounds_dir.mkdir(parents=True, exist_ok=True)
         return self.sounds_dir
 
+    def open_streams_folder(self) -> Path:
+        self.streams_dir.mkdir(parents=True, exist_ok=True)
+        return self.streams_dir
+
     # Simulated events and tests.
 
     def simulate(self, *events: ChatEvent) -> None:
@@ -1445,6 +1449,16 @@ class Controller(QObject):
         self.runtime.submit(undo(), done, self._error)
 
     # Moderation: blocked viewers, auto-ban, and the panic button.
+
+    def _chat_published(self, event) -> None:
+        """Chat lines for the interfaces (with the viewer's key, for moderation), and shares for Alerts > Activity."""
+        line = chat_payload(event)
+        if line:
+            self._publish("chat", {**line, "key": event.user.key})
+        if isinstance(event, ChatShare):
+            user = event.user
+            self._publish("share", {"key": user.key, "name": (user.nickname or user.unique_id)[:40],
+                                    "platform": user.platform})
 
     def block_viewer(self, entry: str, blocked: bool = True) -> None:
         """Block or unblock a viewer ("platform:id", or a name for any platform). GUI thread."""

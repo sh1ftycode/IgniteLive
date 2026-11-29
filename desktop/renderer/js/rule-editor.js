@@ -4,7 +4,7 @@
 import { h, replace } from './dom.js';
 import { icon } from './icons.js';
 import { area, check, chips, choice, dialog, footer, number, text } from './forms.js';
-import { button, saveSetting } from './ui.js';
+import { button, saveSetting, toast } from './ui.js';
 
 const WITH_TEXT = { alert: 'Alert text', tts: 'What to say', song: 'Song to request', minecraft: 'Command or message' };
 const PLATFORM_NAMES = { tiktok: 'TikTok', twitch: 'Twitch', youtube: 'YouTube' };
@@ -50,8 +50,8 @@ export function actionFields(kind) {
   }[kind] || [];
 }
 
-export function openRuleEditor(state, existing, onSaved) {
-  const rule = structuredClone(existing || blankRule());
+export function openRuleEditor(state, existing, onSaved, kind = 'follow') {
+  const rule = structuredClone(existing || blankRule(kind));
   const cat = state.catalog || {};
   const goals = (state.goal_defs || []).map((g) => [g.id, g.name || g.kind]);
   const scenes = ((state.obs && state.obs.scenes) || []).map((n) => [n, n]);
@@ -203,6 +203,42 @@ function placeholderHint(cat, kind) {
 
 export async function deleteRule(state, id) {
   return saveSetting({ action_rules: (state.settings.action_rules || []).filter((r) => r.id !== id) });
+}
+
+/** A copy of a rule with a new id and "(copy)" after its name, as the PyQt Alerts page made it. */
+export async function duplicateRule(state, id) {
+  const rules = state.settings.action_rules || [];
+  const rule = rules.find((r) => r.id === id);
+  if (!rule) return false;
+  const copy = structuredClone(rule);
+  copy.id = newId();
+  copy.name = `${rule.name || 'Rule'} (copy)`.slice(0, 80);
+  return saveSetting({ action_rules: [...rules, copy] });
+}
+
+/** The rules as a file. The core reads it back with Import (the same format as the PyQt app). */
+export async function exportRules(state) {
+  const data = { ignite_rules: 1, rules: state.settings.action_rules || [] };
+  return window.ignite.saveTextFile('my.ignite-rules.json', JSON.stringify(data, null, 2));
+}
+
+/** Adds the rules from a file. The core checks them, gives them new ids and never overwrites yours. */
+export async function importRules() {
+  const text = await window.ignite.openTextFile();
+  if (text === null) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    toast("That file isn't an Ignite rules file.", 'error');
+    return null;
+  }
+  return window.ignite.call('import_rules', { rules: parsed });
+}
+
+/** Adds the Auto-Clip or TT Interactive (Minecraft) rules, the ones the Alerts page offered. */
+export async function addPresetRules(which) {
+  return window.ignite.call('add_preset_rules', { which });
 }
 
 /** Goals: the bars on the Goals overlay. */

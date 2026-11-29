@@ -27,8 +27,13 @@ from aiohttp import web
 from ignite_live import __version__
 from ignite_live.bridge.scrub import scrub, shown_sources
 from ignite_live.actions.goals import GOAL_KINDS, describe_goal, parse_goals
-from ignite_live.actions.rules import ACTIONS, PLACEHOLDERS, SOURCE_MODES, TRIGGERS, describe_actions, describe_trigger, parse_rules
+from ignite_live.actions.presets import add_preset, import_rules
+from ignite_live.controller import command_config
+from ignite_live.music.command_list import command_rows
+from ignite_live.actions.rules import ACTIONS, MAX_RULES, PLACEHOLDERS, SOURCE_MODES, TRIGGERS, describe_actions, describe_trigger, parse_rules
 from ignite_live.core import keychain, profiles, seasons, themes
+from ignite_live.core import settings as settings_store
+from ignite_live.core.bundled import main_server
 from ignite_live.core.browser import open_url
 from ignite_live.core.events import PLATFORMS
 from ignite_live.core.http import USER_AGENT, TransportError, urllib_transport
@@ -50,6 +55,7 @@ from ignite_live.viewers.leaderboard import BOARDS
 log = logging.getLogger(__name__)
 
 CHAT_KEPT = 300  # Chat lines held for an interface that connects (or reconnects) mid-stream.
+ACTIVITY_KEPT = 300  # Follows, gifts and shares held for Alerts > Activity.
 STATE_DELAY_S = 0.1  # Several changes at once become one new state.
 BODY_MAX = 256 * 1024
 IMAGE_MAX = 2 * 1024 * 1024
@@ -128,6 +134,8 @@ class Bridge:
         self.clients: set[asyncio.Queue] = set()
         self.chat: collections.deque = collections.deque(maxlen=CHAT_KEPT)
         self._chat_id = 0
+        self.activity: collections.deque = collections.deque(maxlen=ACTIVITY_KEPT)  # Follows, gifts and shares (Alerts).
+        self._activity_id = 0
         self._state_pending = False
         self._recommendation = None  # The last OBS suggestion, so applying it never trusts the interface.
         self.busy: set[str] = set()
@@ -251,7 +259,15 @@ class Bridge:
             "overlay_themes": self._theme_list(),
             "catalog": CATALOG,
             "now": time.time(),
+            "activity": list(self.activity),
+            "music_commands": self._music_commands(),
+            "open_pages": sorted(self.controller.overlay.open_pages()),
+            "folders": {"settings": str(c.settings_path.parent), "logs": str(settings_store.log_dir(c.settings_path))},
         }
+
+    def _music_commands(self) -> list[dict]:
+        s = self.controller.settings
+        return [{"command": cmd, "meaning": text} for cmd, text in command_rows(s.command_prefix or "!", command_config(s).aliases)]
 
     def _rules(self) -> list[dict]:
         """Every action rule, with a line of plain English about what it does."""
@@ -333,6 +349,15 @@ class Bridge:
             except asyncio.QueueFull:
                 self.clients.discard(queue)
 
+    def _record_activity(self, data: dict) -> None:
+        self._activity_id += 1
+        entry = {"id": self._activity_id, "at": int(time.time() * 1000), "kind": data.get("kind"),
+                 "name": str(data.get("name", ""))[:40], "platform": str(data.get("platform", ""))[:20],
+                 "gift": str(data.get("gift", ""))[:60], "count": int(data.get("count") or 0),
+                 "diamonds": int(data.get("total_diamonds", data.get("diamonds")) or 0)}
+        self.activity.append(entry)
+        self._send({"t": "activity", "d": entry})
+
     def _published(self, kind: str, data: Any) -> None:
         """From the controller, on the loop: something the interface shows changed."""
         if kind == "chat":
@@ -340,6 +365,10 @@ class Bridge:
             line = {"id": self._chat_id, "at": int(time.time() * 1000), **data}
             self.chat.append(line)
             self._send({"t": "chat", "d": line})
+            if data.get("kind") in ("follow", "gift") and not data.get("streaking"):  # A combo's total, not its ticks.
+                self._record_activity(data)
+        elif kind == "share":
+            self._record_activity({"kind": "share", **data})
         elif kind == "notice":
             self._send({"t": "notice", "d": {"level": data.get("level", "info"), "text": scrub(str(data.get("text", "")))}})
         elif kind == "status":
@@ -445,6 +474,7 @@ class Bridge:
             "search_categories": (c.search_categories, ("query",)),
             "streamlabs_sign_in": (c.login_streamlabs, ()),
             "streamlabs_sign_out": (c.sign_out_streamlabs, ()),
+            "use_streamlabs_token": (lambda token: c.use_streamlabs_token(token, True), ("token",)),
             "account_browser_sign_in": (c.sign_in_to_server, ()),
             "account_password_sign_in": (c.sign_in_with_password, ("username", "password", "create")),
             "account_open_page": (lambda: c.open_server_account(open_url), ()),
@@ -456,10 +486,12 @@ class Bridge:
             "restart_discord": (c.restart_discord, ()),
             "add_overlays": (c.add_overlays, ("pages", "scene")),
             "refresh_account": (lambda: c.check_backend(pull_settings=True), ()),
+            "send_tiktok_chat": (c.send_tiktok_chat, ("text",)),
             # Goals, points and leaderboards.
             "test_goal": (c.test_goal, ("id",)),
             "reset_goal": (c.reset_goal, ("id",)),
             "test_leaderboard": (c.test_leaderboard, ()),
+            "test_game": (c.test_game, ("kind",)),
             "test_points": (c.test_points, ()),
             "reset_all_points": (c.reset_all_points, ()),
             "set_viewer_points": (c.set_viewer_points, ("key", "amount")),
@@ -501,6 +533,12 @@ class Bridge:
             raise CallError("That request wasn't understood.")
         if name in THEME_CALLS:
             return await self._theme_call(name, args)
+        if name in ("add_preset_rules", "import_rules"):
+            return self._rules_call(name, args)
+        if name == "delete_report":
+            return await self._delete_report(args)
+        if name == "open_clip":
+            return await self._open_clip(args)
         if name in ("save_profile", "import_profile", "export_profile", "delete_profile"):
             return await self._profile_call(name, args)
         if name == "test_tts":
@@ -605,6 +643,35 @@ class Bridge:
 
     # Profiles: everything you have set up, in one file.
 
+    def _rules_call(self, name: str, args: dict) -> web.Response:
+        """Alerts: add a preset's rules (Auto-Clip, TT Interactive), or import a rules file. Rules keep the ids they
+        have; an import gets new ids, so it never overwrites one of yours (as the PyQt Alerts page did)."""
+        c = self.controller
+        raw = list(c.settings.action_rules)
+        if name == "add_preset_rules":
+            which = str(args.get("which", ""))
+            if which not in ("auto_clip", "tt_interactive"):
+                raise CallError("Ignite doesn't take that request.")
+            rules, added = add_preset(raw, which)
+            if which == "auto_clip":
+                text = ("Auto-clip rules added: clips are saved 10 s after a big gift or a chat spike. They need OBS's "
+                        "replay buffer running." if added else "The auto-clip rules are already there.")
+            else:
+                text = ("Minecraft rules added: gifts run TT Interactive's /ttinteractive gift. Set ServerTap's address "
+                        "and key in Settings → Integrations." if added else "The TT Interactive rules are already there.")
+            level = "info"
+        else:
+            rules, added, skipped = import_rules(raw, args.get("rules"))
+            if not added and not skipped:
+                text, level = "No rules Ignite can use were in that file.", "error"
+            else:
+                text = f"Imported {added} rules." + (f" {skipped} didn't fit (at most {MAX_RULES})." if skipped else "")
+                level = "info" if added else "error"
+        if rules != raw:
+            c.runtime.to_ui(c.save_settings, dataclasses.replace(c.settings, action_rules=rules))
+        c.runtime.to_ui(c.notice.emit, level, text)
+        return web.json_response({"ok": True, "added": added if name == "import_rules" else 0})
+
     async def _profile_call(self, name: str, args: dict) -> web.Response:
         c = self.controller
         label = str(args.get("name", ""))[:60].strip()
@@ -653,14 +720,47 @@ class Bridge:
         return web.json_response({"ok": True, "problems": problems if isinstance(problems, list) else [],
                                   "message": "OBS updated. Use Undo if you don't like it."})
 
+    async def _delete_report(self, args: dict) -> web.Response:
+        """Delete one stream's report. Its clips stay where they are."""
+        c = self.controller
+        started = args.get("started")
+        if not isinstance(started, (int, float)) or isinstance(started, bool):
+            raise CallError("Say which stream to delete.")
+        wanted = analytics.file_name(float(started))
+        path = next((p for p in c.saved_streams() if p.name == wanted), None)
+        if path is None:
+            raise CallError("That stream report is gone.")
+        try:
+            await asyncio.to_thread(path.unlink)
+        except OSError as error:
+            raise CallError("Ignite couldn't delete that report.") from error
+        await self._on_ui(c._publish_reports)  # noqa: SLF001 - the reports list is refreshed by the controller.
+        return web.json_response({"ok": True})
+
+    async def _open_clip(self, args: dict) -> web.Response:
+        """Open a clip that one of the stream reports lists (never any other file)."""
+        wanted = str(args.get("path", ""))[:1000]
+        known = False
+        for report in self.controller.saved_streams():
+            data = await asyncio.to_thread(analytics.load, report)
+            if data and any(clip.get("path") == wanted for clip in analytics.clips(data)):
+                known = True
+                break
+        if not known or not Path(wanted).is_file():
+            raise CallError("The clip isn't there any more.")
+        await self._on_ui(lambda: open_url(Path(wanted).as_uri()))
+        return web.json_response({"ok": True})
+
     async def _open_folder(self, args: dict) -> web.Response:
         """Open one of Ignite's own folders in the file manager."""
         which = args.get("which")
         c = self.controller
-        folders = {"sounds": c.open_sounds_folder, "images": c.open_images_folder}
+        folders = {"sounds": c.open_sounds_folder, "images": c.open_images_folder, "streams": c.open_streams_folder,
+                   "ignite": lambda: c.settings_path.parent}
         if which not in folders:
             raise CallError("Ignite has no such folder.")
-        await self._on_ui(folders[which])
+        folder = await self._on_ui(folders[which])
+        await self._on_ui(lambda: open_url(Path(folder).as_uri()))
         return web.json_response({"ok": True})
 
     async def _set_secret(self, args: Any) -> web.Response:
@@ -755,6 +855,21 @@ class Bridge:
                 if theme is None:
                     raise CallError("That theme is gone.")
                 return web.json_response({"ok": True, "data": themes.export_json(theme)})
+            if name == "feedback_link":  # The server's form, opened by the desktop app; the address is never shown.
+                server = (c.settings.backend_url or main_server()).strip().rstrip("/")
+                if not server:
+                    raise CallError("Feedback needs your Ignite account server, which this version does not have.")
+                return web.json_response({"ok": True, "data": {"url": f"{server}/feedback?version={__version__}"}})
+            if name == "api_addresses":  # Asked for, not in the state: the command address carries the control key.
+                return web.json_response({"ok": True, "data": {
+                    "events": c.overlay.api_url("/ws", websocket=True),
+                    "command": c.overlay.api_url("/commands/skip_song", control=True)}})
+            if name == "overlay_link":
+                page, theme = str(args.get("page", "")), str(args.get("theme", ""))[:40]
+                if page not in self._links():
+                    raise CallError("Ignite doesn't have that overlay.")
+                return web.json_response({"ok": True, "data": {"url": c.hosted_link(page, theme),
+                                                               "local": c.backup_link(page, theme)}})
             if name == "checklist":
                 checks = await self._with_callback(c.run_checklist)
                 return web.json_response({"ok": True, "data": [{**dataclasses.asdict(check),

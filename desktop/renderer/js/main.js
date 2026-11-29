@@ -131,9 +131,10 @@ function buildShell() {
     h('button', { class: 'btn ghost small', type: 'button', onClick: () => go('preferences') }, icon('settings'), 'Settings'), shell.look);
 
   shell.banner = h('div');
+  shell.update = h('div', { class: 'banner', hidden: true });
   main = h('main', { class: 'main', id: 'main' });
   main.style.flex = '1';
-  const wrap = h('div', { class: 'content' }, shell.banner, main);
+  const wrap = h('div', { class: 'content' }, shell.banner, shell.update, main);
   replace(document.getElementById('app'), sidebar, topbar, wrap, footer);
   shell.notices = null;
   main.addEventListener('scroll', () => ctx.resyncPlayer(), { passive: true });
@@ -148,11 +149,36 @@ function toggleHelp() {
     item('Setup guide', () => go('setup')),
     item('Keyboard shortcuts', showShortcuts),
     item('Search everything (Ctrl+K)', () => openPalette(ctx)),
+    item('Check for updates', () => act(() => window.ignite.update('check'))),
+    item("What's new", showWhatsNew),
+    item('Open log folder', () => act(() => window.ignite.openLogs())),
+    item('Feedback & requests', () => act(() => window.ignite.openFeedback())),
     item('About Ignite', async () => {
       const info = await window.ignite.info().catch(() => null);
       toast(info ? `Ignite ${info.version}` : 'Ignite', 'info');
     }));
   document.body.append(shell.help);
+}
+
+/** The release notes of the newest version found (from the last check). Shown as plain text, never as markup. */
+function showWhatsNew() {
+  const update = store.state.update || {};
+  const text = update.notes || (update.version ? `Ignite ${update.version} is out.` : 'Check for updates to see what is new.');
+  dialog("What's new", () => [h('h2', null, update.version ? `Ignite ${update.version}` : "What's new"),
+    h('div', { class: 'notes' }, text)]);
+}
+
+/** The update bar: a version is out, is downloading, or is ready to install. Errors stay quiet here (the toast says them). */
+function paintUpdate(update) {
+  const u = update || {};
+  const visible = ['available', 'downloading', 'ready', 'installing'].includes(u.state);
+  shell.update.hidden = !visible;
+  if (!visible) return;
+  const actions = [];
+  if (u.state === 'available') actions.push(button({ label: 'Update', small: true, variant: 'primary', onClick: () => act(() => window.ignite.update('download')) }));
+  if (u.state === 'ready') actions.push(button({ label: 'Restart and update', small: true, variant: 'primary', onClick: () => act(() => window.ignite.update('restart')) }));
+  if (u.notes) actions.push(button({ label: "What's new", small: true, onClick: showWhatsNew }));
+  replace(shell.update, h('span', null, u.message), ...actions);
 }
 
 function closeHelp() {
@@ -216,6 +242,7 @@ function paintShell(state) {
       ? ['Ignite could not start its background services.', button({ label: 'Try again', small: true, onClick: () => window.ignite.retryCore() })]
       : [state.ready ? 'Reconnecting… what you see may be out of date.' : 'Starting Ignite…'])
     : overlayError ? h('div', { class: 'banner err' }, overlayError.detail) : null);
+  paintUpdate(state.update);
   syncPlayer(state, playerHome());
   syncBackground(state);
 }

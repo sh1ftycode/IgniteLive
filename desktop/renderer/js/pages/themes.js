@@ -1,7 +1,7 @@
 import { h } from '../dom.js';
 
 import { choice, colour, dialog, footer, slider, text } from '../forms.js';
-import { act, ask, badge, button, card, empty, field, liveView, saveSetting, seg } from '../ui.js';
+import { act, ask, badge, button, card, empty, field, liveView, saveSetting, seg, settingToggle } from '../ui.js';
 import { THEMES, applyTheme } from '../theme.js';
 import { confirm } from '../confirm.js';
 import { PRESET_NAMES, presetBackground } from '../background.js';
@@ -52,6 +52,7 @@ export default function themes(ctx) {
           h('div', { class: 'muted small' }, glass ? 'How much of the moving colour shows.' : 'Only in Glass. Pick Glass to change it.')), strength))),
       card('Overlay look', h('div', { class: 'stack' },
         h('div', { class: 'muted' }, 'The theme every overlay in OBS wears. It changes right away.'),
+        settingToggle({ settings: s.settings }, 'theme_match_overlays', 'Match my overlays: overlays wear the dashboard theme too'),
         h('div', { class: 'row between' }, h('div', null, h('div', null, 'Follow the season'),
           h('div', { class: 'muted small' }, 'Changes by itself at the seasons and around the holidays.')),
         h('label', { class: 'switch' }, seasonSwitch(seasonal), h('i'))),

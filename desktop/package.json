@@ -1,7 +1,7 @@
 {
   "name": "ignite-desktop",
-  "productName": "Ignite",
-  "version": "1.9.4",
+  "productName": "Ignite Desktop",
+  "version": "1.9.5",
   "description": "Ignite: one desktop app for TikTok LIVE, Twitch and YouTube.",
   "main": "main/main.js",
   "private": true,
@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "io.github.sh1ftycode.Ignite",
-    "productName": "Ignite",
+    "productName": "Ignite Desktop",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -42,6 +42,11 @@
       }
     ],
     "asar": true,
+    "publish": {
+      "provider": "github",
+      "owner": "sh1ftycode",
+      "repo": "IgniteLive"
+    },
     "win": {
       "target": [
         "nsis"
@@ -52,7 +57,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "Ignite-Setup-${version}.exe"
+      "artifactName": "Ignite-Desktop-Setup-${version}.exe"
     },
     "mac": {
       "target": [
@@ -67,7 +72,10 @@
       ],
       "category": "AudioVideo",
       "icon": "build/icon.png",
-      "artifactName": "Ignite-${version}-${arch}.${ext}"
+      "artifactName": "Ignite-Desktop-${version}-${arch}.${ext}"
     }
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
   }
 }

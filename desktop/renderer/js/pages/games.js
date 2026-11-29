@@ -59,10 +59,18 @@ export function openGameSettings(state, kind, title) {
   const view = dialog(`${title} settings`, (close) => [
     ...fieldsFor(kind, draft, () => view.redraw()),
     number(draft, 'seconds', 'How long it runs (seconds)', { max: 3600, hint: '0 means no timer: it runs until you stop it.' }),
-    footer(close, async () => {
-      if (await saveSetting({ games: { ...all, [kind]: draft } })) close();
-    }),
+    h('div', { class: 'row', style: { justifyContent: 'flex-end' } },
+      button({ label: 'Save', onClick: async () => { if (await save()) close(); } }),
+      button({ label: 'Test', title: 'Shows the game here, with sample chat, so you can see it on the overlay', onClick: async () => {
+        if (await save()) await act(() => window.ignite.call('test_game', { kind }));
+      } }),
+      button({ label: 'Start', variant: 'primary', onClick: async () => {
+        if (await save()) { close(); await act(() => window.ignite.command('start_game', { kind })); }
+      } })),
   ]);
+  async function save() {
+    return saveSetting({ games: { ...all, [kind]: draft } });
+  }
 }
 
 function fieldsFor(kind, d, redraw) {
@@ -79,7 +87,8 @@ function fieldsFor(kind, d, redraw) {
   if (kind === 'boss') {
     return [
       text(d, 'name', 'Boss name', { max: 30 }),
-      text(d, 'image', 'Picture', { hint: 'A file name in Ignite’s images folder, or leave empty for a plain monster.' }),
+      h('div', { class: 'row' }, text(d, 'image', 'Picture', { hint: 'A file name in Ignite’s images folder, or leave empty for a plain monster.' }),
+        button({ label: 'Images folder', small: true, icon: 'external', onClick: () => act(() => window.ignite.call('open_folder', { which: 'images' })) })),
       h('div', { class: 'grid cols-2' }, number(d, 'hp', 'Health', { min: 10 }), number(d, 'growth', 'Each next boss has this much more health (%)', { max: 1000 })),
       h('div', { class: 'grid cols-3' }, number(d, 'coin_damage', 'Damage per coin', { max: 100000 }),
         number(d, 'like_damage', 'Damage per like', { max: 1000 }), number(d, 'comment_damage', 'Damage per comment', { max: 1000 })),

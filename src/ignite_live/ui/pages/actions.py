@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from ignite_live.actions.goals import parse_goals
+from ignite_live.actions.presets import auto_clip_rules, tt_interactive_rules
 from ignite_live.games.base import GAMES
 from ignite_live.viewers.leaderboard import BOARDS
 from ignite_live.actions.rules import (
@@ -431,29 +432,6 @@ class RuleDialog(QDialog):
         if parse_rule(raw) is None:
             return "Check the trigger's settings."
         return ""
-
-
-def auto_clip_rules() -> list[Rule]:
-    clip = Action("clip", seconds=CLIP_DELAY_S)
-    return [
-        Rule(id=new_id(), name="Big gift → clip", trigger=Trigger("gift", min_coins=1000), actions=(clip,),
-             cooldown_s=60),
-        Rule(id=new_id(), name="Chat spike → clip", trigger=Trigger("spike", every=15, factor=3), actions=(clip,),
-             cooldown_s=60),
-    ]
-
-
-def tt_interactive_rules() -> list[Rule]:
-    """Rules for TT Interactive Stream Games (a Minecraft plugin): its own command turns a gift's coins into an
-    in-game effect (chickens, zombies, TNT rain, a boss wave), run here through ServerTap."""
-    return [
-        Rule(id=new_id(), name="Gift → Minecraft (TT Interactive)", trigger=Trigger("gift"),
-             actions=(Action("minecraft", "ttinteractive gift {each} {user}", mode="command", repeat="per_gift"),)),
-        Rule(id=new_id(), name="Follow → Minecraft message", trigger=Trigger("follow"),
-             actions=(Action("minecraft", "{user} just followed!", mode="broadcast"),)),
-        Rule(id=new_id(), name="Every 100 likes → Minecraft chicken", enabled=False, trigger=Trigger("like", every=100),
-             actions=(Action("minecraft", "ttinteractive gift 1 {user}", mode="command"),)),
-    ]
 
 
 RULES_FILE_FILTER = "Ignite rules (*.ignite-rules.json *.json)"

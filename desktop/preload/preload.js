@@ -40,6 +40,15 @@ contextBridge.exposeInMainWorld('ignite', Object.freeze({
   setPopoutLocked: (locked) => invoke('ignite:popout-lock', locked),
   info: () => invoke('ignite:info'),
   retryCore: () => invoke('ignite:retry-core'),
+  /** Updates: 'check', 'download' (the Update button) or 'restart' (install the ready update now). */
+  update: (action) => invoke('ignite:update', action),
+  openLogs: () => invoke('ignite:open-logs'),
+  /** Opens the feedback form on your Ignite account (only when this version has one). */
+  openFeedback: () => invoke('ignite:feedback'),
+  /** Saves text the user chose a place for (a rules file). Resolves to the file's name, or null when cancelled. */
+  saveTextFile: (name, text) => invoke('ignite:save-text', { name, text }),
+  /** Reads a file the user chose (at most 2 MB). Resolves to its text, or null when cancelled. */
+  openTextFile: () => invoke('ignite:open-text'),
   /** Updates as they happen, in small batches. Returns a function that stops listening. */
   onEvents: (listener) => {
     if (typeof listener !== 'function') return () => {};
