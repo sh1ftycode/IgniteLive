@@ -43,7 +43,8 @@ For versions before 1.6.1, see the
 
 ### Changed
 
-- The PyQt app is unchanged, and its installer and updater work as before.
+- The PyQt app is unchanged. Its installer, `Ignite-Setup-1.9.5.exe`, is in this release, so the PyQt app's updater
+  can install 1.9.5.
 - Tag builds now include the Electron interface. Its installers and update information (`latest*.yml`) are attached to
   the release.
 - Chat lines carry the viewer's key so moderation can find them. Overlays receive the same key; they do not use it.
