@@ -26,14 +26,6 @@ export const DESCRIPTIONS = {
     + '(Preferences → Messages).',
 };
 
-// Looks every overlay takes (overlay/static/themes.css): a pill or a neon outline, and a slim or large size.
-const LOOK_OPTIONS = [
-  ['style=pill', 'rounded capsules'],
-  ['style=neon', 'a glowing outline in the accent colour'],
-  ['bar=slim', 'a little smaller'],
-  ['bar=large', 'a little bigger'],
-];
-
 export const OPTIONS = {
   nowplaying: [
   ],
@@ -81,8 +73,7 @@ export const OPTIONS = {
     ['platform=0', 'hide the platform (TikTok, Twitch, YouTube)'],
   ],
 };
-// Every overlay takes the looks as well.
-for (const key of Object.keys(OPTIONS)) OPTIONS[key] = [...OPTIONS[key], ...LOOK_OPTIONS];
+
 
 /** Overlays with a Send Test button; the others have Preview with Sample Data. */
 export const TESTABLE = ['alerts', 'chat', 'goals', 'leaderboard', 'game'];

@@ -1,5 +1,5 @@
 import { h } from '../dom.js';
-import { act, ask, badge, button, card, copyButton, field, liveView, saveSetting, select, toast } from '../ui.js';
+import { act, ask, badge, button, card, copyButton, field, liveView, saveSetting, seg, select, toast } from '../ui.js';
 import { dialog, footer } from '../forms.js';
 import { DESCRIPTIONS, OPTIONS, TESTABLE, rich } from '../overlay-info.js';
 
@@ -26,6 +26,7 @@ export default function overlays(ctx) {
         button({ label: 'Add all to OBS', off: s.obs && s.obs.connected ? '' : 'Connect OBS first', onClick: () => openAddToObs(s, links.map(([k]) => k)) }),
         button({ label: 'Reload in OBS', icon: 'refresh', title: 'Reload every Ignite overlay in OBS (F5)', onClick: () => act(() => window.ignite.command('refresh_overlays')) }),
         button({ label: 'Browse themes', icon: 'themes', onClick: () => ctx.go('themes') })),
+      lookCard(s),
       h('div', { class: 'note' }, hosted
         ? 'These links work from anywhere and keep working when this PC is busy. If they cannot be reached, Ignite switches OBS to the copies on this PC and back again by itself.'
         : 'These links work on this PC only. Sign in to your Ignite account to get links that work anywhere.'),
@@ -61,6 +62,22 @@ function linkRow(page, l, isOpen, local, redraw) {
 }
 
 /** Links carry a private key: show where they go without printing the key on screen. */
+/** One look and one size for every overlay. OBS picks them up when its overlays reload. */
+function lookCard(s) {
+  const change = async (key, value) => {
+    if (await saveSetting({ [key]: value }) && s.obs && s.obs.connected) {
+      await act(() => window.ignite.command('refresh_overlays'), { ok: 'Overlays in OBS are updated.' });
+    }
+  };
+  return card('Look for every overlay', h('div', { class: 'stack' },
+    h('div', { class: 'muted small' }, 'Pick once. Every overlay in OBS wears it, and updates when it reloads.'),
+    h('div', { class: 'row wrap' },
+      field('Style', seg([['classic', 'Classic'], ['pill', 'Pill'], ['neon', 'Neon']], s.settings.overlay_look || 'classic',
+        (v) => change('overlay_look', v))),
+      field('Size', seg([['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], s.settings.overlay_size || 'normal',
+        (v) => change('overlay_size', v))))));
+}
+
 export function mask(url) {
   try {
     const u = new URL(url);

@@ -15,6 +15,7 @@ heard twice; the others show the album cover and follow along.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import secrets
@@ -93,14 +94,27 @@ def _static(name: str) -> str:
     return resources.files("ignite_live.overlay").joinpath("static", name).read_text("utf-8")
 
 
-def render_page(page: str) -> str:
-    """A page with the shared theme stylesheet and connection script inlined."""
-    return (
+OVERLAY_BIND_TRIES = 8  # Seconds to wait for the port when a closing copy of Ignite still holds it.
+LOOKS = ("classic", "pill", "neon")  # Set in the Overlays page; every overlay wears the same one.
+SIZES = {"small": "slim", "normal": "", "large": "large"}  # The overlay's size, as the page's data-bar.
+
+
+def render_page(page: str, look: str = "classic", size: str = "normal") -> str:
+    """A page with the shared theme stylesheet and connection script inlined, in the chosen look and size.
+
+    The look is written into the page itself, so an overlay already in OBS wears a new look after a reload."""
+    html = (
         _static(f"{page}.html")
         .replace("/*{{THEMES}}*/", _static("themes.css"))
         .replace("/*{{COMMON}}*/", _static("common.js"))
         .replace("/*{{THEME_LIST}}*/", json.dumps(THEMES))
     )
+    attrs = ""
+    if look in LOOKS and look != "classic":
+        attrs += f' data-style="{look}"'
+    if SIZES.get(size):
+        attrs += f' data-bar="{SIZES[size]}"'
+    return html.replace("<html", f"<html{attrs}", 1) if attrs else html
 
 
 class OverlayServer:
@@ -114,6 +128,7 @@ class OverlayServer:
     ) -> None:
         self.token = token or secrets.token_urlsafe(18)
         self.port = port
+        self.look, self.size = "classic", "normal"  # Set by the app from its settings (see set_look).
         self.sounds_dir = sounds_dir  # Sound files for alerts and actions, served by name only.
         self.images_dir = images_dir  # Pictures for games (the boss), served by name only.
         self.on_player_message = on_player_message
@@ -178,6 +193,11 @@ class OverlayServer:
         base = f"localhost:{self.port}"
         return {"socket": f"ws://{base}/overlay/ws", "files": f"http://{base}/overlay/", "token": self.token,
                 "api": f"ws://{base}{api.PREFIX}/ws"}
+
+    def set_look(self, look: str, size: str) -> None:
+        """The look and size every page is served in from now on (already open pages keep theirs until reloaded)."""
+        self.look = look if look in LOOKS else "classic"
+        self.size = size if size in SIZES else "normal"
 
     def url(self, page: str = MUSIC_PAGE, theme: str = "") -> str:
         """``theme`` pins this one overlay to a theme instead of following the app's choice."""
@@ -435,7 +455,7 @@ class OverlayServer:
         page = PAGE_ALIASES.get(request.match_info["page"], request.match_info["page"])
         if page not in PAGES and page not in PREVIEW_PAGES:
             raise web.HTTPNotFound()
-        return web.Response(text=render_page(page), content_type="text/html")
+        return web.Response(text=render_page(page, self.look, self.size), content_type="text/html")
 
     async def _sound(self, request: web.Request) -> web.StreamResponse:
         path = self.sound_path(request.match_info["name"])

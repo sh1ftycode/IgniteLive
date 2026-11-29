@@ -148,6 +148,8 @@ class Settings:
     hosted_base: str = ""  # https://server/w/<widget key>: each overlay is <base>/<page>.
     hosted_api: str = ""  # wss://server/w/<widget key>/api
     overlay_theme: str = "minimal"  # See overlay/server.py THEMES.
+    overlay_look: str = "classic"  # The look of every overlay: classic, pill or neon (overlay/server.py LOOKS).
+    overlay_size: str = "normal"  # The size of every overlay: small, normal or large.
     ui_theme: str = "dark"  # "dark" or "light"; an old "system" follows the desktop until changed
     window_state: str = ""  # Qt saveState()/saveGeometry() of the main window, base64
     tab_order: list[str] = field(default_factory=list)  # Page keys, in the order they show in the sidebar.

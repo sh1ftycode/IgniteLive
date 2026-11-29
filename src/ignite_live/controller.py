@@ -364,6 +364,7 @@ class Controller:
         self.images_dir = self.settings_path.parent / "images"
         self.overlay = OverlayServer(self.settings.overlay_token, self.settings.overlay_port, sounds_dir=self.sounds_dir,
                                      images_dir=self.images_dir)
+        self.overlay.set_look(self.settings.overlay_look, self.settings.overlay_size)
         # The local API: events, state and commands for any widget or streaming app on this PC.
         if not self.settings.api_key:
             self.settings.api_key = api.new_key()
@@ -3549,6 +3550,7 @@ class Controller:
 
     def _apply_settings(self) -> None:
         settings_store.save(self.settings, self.settings_path)
+        self.overlay.set_look(self.settings.overlay_look, self.settings.overlay_size)
         if self.runtime.loop.is_running():
             self.runtime.submit(self._push_commands())
         self.moderation = Moderation.from_settings(self.settings)

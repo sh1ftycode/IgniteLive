@@ -11,11 +11,14 @@ For versions before 1.6.1, see the
 
 - **Dashboard backgrounds are kept.** Every picture you upload stays in the Themes page until you remove it (up to 12).
   Pick any of them with one click. Remove a picture with the × on its tile.
-- **Now Playing looks.** The Now Playing overlay has two new looks, set in its link: `style=pill` (a capsule with the
-  cover inside) and `style=neon` (a glowing outline in the cover's colours). Add `bar=slim` or `bar=large` for the size.
+- **Overlay looks.** Every overlay can wear a Pill or Neon look, in Small, Normal or Large. Pick them once in the
+  Look card on the Overlays page. Overlays in OBS update when they reload (Reload in OBS).
+- **Pill and Neon** are also available as `style=pill` or `style=neon` in an overlay's link, with `bar=slim` or
+  `bar=large`.
 
 ### Changed
 
+- **Overlays start after a restart.** Ignite waits a few seconds for the overlay port if a copy that was just closed still holds it.
 - **The pop-out chat stays on top.** It sits above windowed (borderless) fullscreen games and other apps. Games in
   exclusive fullscreen still cover every window.
 
