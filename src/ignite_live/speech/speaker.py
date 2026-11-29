@@ -12,6 +12,7 @@ of Ignite). Lives on the GUI thread.
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections import deque
 from dataclasses import dataclass, replace
@@ -27,6 +28,7 @@ SOURCE = "tts"
 HIDDEN_ENGINES = {"mock"}  # Qt's test engine.
 LINUX_HINT = "Install speech-dispatcher and a voice (e.g. espeak-ng), then restart Ignite."
 PREFETCH = 2  # Online voices: how many queued messages are fetched ahead.
+log = logging.getLogger("ignite")
 
 # fetch(settings, text, on_audio, on_error): get MP3 audio off the GUI thread; callbacks arrive on the GUI thread.
 Fetch = Callable[[Settings, str, Callable[[bytes], None], Callable[[BaseException], None]], None]
@@ -57,9 +59,17 @@ class AudioPlayer(QObject):
         self._buffer: QBuffer | None = None
         self._playing = False
         self._player.playbackStateChanged.connect(self._state)
-        self._player.errorOccurred.connect(lambda *_: self._done())
+        self._player.errorOccurred.connect(self._failed)
 
     def play(self, audio: bytes) -> None:
+        # Qt keeps the device it picked at start-up. Follow the Windows default now, so a changed output
+        # (headphones, a virtual device for OBS) gets the voice instead of a device nobody listens to.
+        from PySide6.QtMultimedia import QMediaDevices
+
+        device = QMediaDevices.defaultAudioOutput()
+        if device.id() != self._output.device().id():
+            self._output.setDevice(device)
+            log.info("Voice output: %s", device.description())
         buffer = QBuffer(self)
         buffer.setData(QByteArray(audio))
         buffer.open(QIODevice.OpenModeFlag.ReadOnly)
@@ -77,6 +87,11 @@ class AudioPlayer(QObject):
 
     def set_rate(self, rate: float) -> None:
         self._player.setPlaybackRate(rate)
+
+    def _failed(self, error, text: str = "") -> None:
+        # A playback error ends the sound. It is logged so a silent voice has a reason in the log.
+        log.warning("Voice playback failed: %s %s", getattr(error, "name", error), text)
+        self._done()
 
     def _state(self, state) -> None:
         if getattr(state, "name", "") == "StoppedState":
@@ -268,6 +283,7 @@ class Speaker(QObject):
             elif head.state == "ready":
                 self._queue.popleft()
                 self._speaking = True
+                log.info("Speaking %d characters (%d bytes of audio)", len(head.text), len(head.audio))
                 self._player.play(head.audio)
             break
 

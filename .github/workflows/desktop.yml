@@ -1,0 +1,83 @@
+# Builds the Electron version of Ignite (Windows installer, macOS dmg, Linux AppImage) as downloadable artifacts.
+# Manual only: it does not publish a release, so the update channel people are on is not touched.
+name: Desktop (Electron)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: macos
+          - os: ubuntu-22.04
+            name: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfuse2 file
+
+      - name: Install
+        run: pip install -e ".[desktop,build]"
+
+      - name: Interface tests
+        working-directory: desktop
+        run: |
+          npm ci
+          npm test
+
+      # tests/ is kept private; this runs only in a copy of the repo that has it.
+      - name: Core tests
+        if: hashFiles('tests/**/*.py') != ''
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest tests.test_bridge
+
+      # The main Ignite server's address comes from a repository secret, so it isn't in the source on GitHub.
+      - name: Main server
+        env:
+          IGNITE_MAIN_SERVER: ${{ secrets.IGNITE_MAIN_SERVER }}
+        shell: python
+        run: |
+          import json, os
+          url = os.environ.get("IGNITE_MAIN_SERVER", "").strip()
+          if url:
+              with open("packaging/bundled_config.json", "w", encoding="utf-8") as handle:
+                  json.dump({"main_server": url}, handle)
+          print("Main server bundled." if url else "No IGNITE_MAIN_SERVER secret: accounts need a server set by hand.")
+
+      - name: Build
+        run: python packaging/build_desktop.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ignite-desktop-${{ matrix.name }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.dmg
+            desktop/dist/*.AppImage
+          if-no-files-found: error

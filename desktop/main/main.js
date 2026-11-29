@@ -1,0 +1,502 @@
+'use strict';
+
+const path = require('node:path');
+const fs = require('node:fs');
+const {
+  app, BrowserWindow, Menu, dialog, Notification, Tray, clipboard, ipcMain, nativeImage, net, protocol, screen, session, shell,
+} = require('electron');
+const { Backend } = require('./backend');
+const { BridgeClient } = require('./bridge-client');
+const { Prefs } = require('./prefs');
+const security = require('./security');
+const validate = require('./validate');
+
+const RENDERER = path.join(__dirname, '..', 'renderer');
+const REPO_ROOT = path.join(__dirname, '..', '..');
+const BATCH_MS = 60; // Chat can arrive many times a second: the window gets it a few times a second instead.
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'ignite-image', privileges: { secure: true, standard: true } }]);
+
+let win = null;
+let popout = null;
+let tray = null;
+let quitting = false;
+let client = null;
+let following = false;
+let latest = null; // The most recent full state: what the menu and tray decide from.
+let pending = [];
+let flushTimer = null;
+let prefs = null;
+const backend = new Backend({
+  packaged: app.isPackaged,
+  resourcesPath: process.resourcesPath,
+  repoRoot: REPO_ROOT,
+});
+
+function log(message) {
+  try {
+    const dir = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'desktop.log');
+    if (fs.existsSync(file) && fs.statSync(file).size > 1_000_000) fs.renameSync(file, file + '.1');
+    fs.appendFileSync(file, `${new Date().toISOString()} ${message}\n`);
+  } catch {
+    /* logging must never break the app */
+  }
+}
+
+// Messages for the window.
+
+function send(message) {
+  pending.push(message);
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    const batch = pending;
+    pending = [];
+    for (const target of [win, popout]) {
+      if (target && !target.isDestroyed()) target.webContents.send('ignite:events', batch);
+    }
+  }, BATCH_MS);
+}
+
+function onEvent(message) {
+  if (message.t === 'state') latest = message.d;
+  else if (message.t === 'patch' && latest) latest[message.k] = message.d;
+  else if (message.t === 'notice' && message.d.level === 'error' && !(win && win.isFocused())) {
+    if (Notification.isSupported()) new Notification({ title: 'Ignite', body: message.d.text }).show();
+  }
+  send(message);
+}
+
+// The core and the stream of what it reports.
+
+async function follow(current) {
+  if (following) return;
+  following = true;
+  try {
+    while (client === current && !current.closed) {
+      let opened = false;
+      await current.follow(onEvent, () => {
+        opened = true;
+        send({ t: 'backend', d: { state: 'ready' } });
+      });
+      if (client !== current || current.closed) break;
+      if (opened) send({ t: 'backend', d: { state: 'reconnecting' } });
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  } finally {
+    following = false;
+  }
+}
+
+backend.on('ready', ({ port, token }) => {
+  if (client) client.close();
+  client = new BridgeClient({ port, token });
+  follow(client);
+});
+backend.on('state', (state) => {
+  if (state.state !== 'stopped') send({ t: 'backend', d: state });
+  if (state.state === 'restarting' || state.state === 'failed') {
+    if (client) client.close();
+    client = null;
+  }
+});
+backend.on('log', log);
+backend.on('show', () => showWindow());
+backend.on('already-running', () => {
+  dialog.showErrorBox('Ignite is already open', 'Ignite is already running on this computer, so it has been brought to the front.');
+  quitting = true;
+  app.exit(0);
+});
+
+function core() {
+  if (!client) throw new Error('Ignite is still starting. Try again in a moment.');
+  return client;
+}
+
+// Window, tray, menu.
+
+function windowStatePath() {
+  return path.join(app.getPath('userData'), 'window.json');
+}
+
+function loadWindowState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(windowStatePath(), 'utf8'));
+    if ([s.width, s.height].every((n) => Number.isInteger(n) && n >= 600 && n <= 10000)) return s;
+  } catch {
+    /* first run */
+  }
+  return { width: 1440, height: 900 };
+}
+
+function saveWindowState() {
+  if (!win || win.isDestroyed() || win.isMinimized()) return;
+  const bounds = win.getNormalBounds();
+  try {
+    fs.writeFileSync(windowStatePath(), JSON.stringify({ ...bounds, maximized: win.isMaximized() }));
+  } catch {
+    /* not worth interrupting anything */
+  }
+}
+
+function createWindow() {
+  const state = loadWindowState();
+  win = new BrowserWindow({
+    ...state,
+    minWidth: 960,
+    minHeight: 600,
+    // Glass: the system blurs what is behind the window (Windows acrylic, macOS vibrancy). Classic paints its own background.
+    backgroundColor: process.platform === 'linux' ? '#0B0D12' : '#00000000',
+    ...(process.platform === 'win32' ? { backgroundMaterial: 'acrylic' } : {}),
+    ...(process.platform === 'darwin' ? { vibrancy: 'under-window', visualEffectState: 'active' } : {}),
+    title: 'Ignite',
+    icon: iconPath(),
+    show: false,
+    // Our own title bar; the system's window buttons stay (on Windows and Linux they sit over the right of it).
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform === 'darwin' ? {} : { titleBarOverlay: { color: '#00000000', symbolColor: '#F1F3F9', height: 44 } }),
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      spellcheck: false,
+      autoplayPolicy: 'no-user-gesture-required', // Songs start by themselves, as they do in OBS.
+    },
+  });
+  if (state.maximized) win.maximize();
+  win.once('ready-to-show', () => win.show());
+  win.loadFile(path.join(RENDERER, 'index.html'));
+  win.on('close', (event) => {
+    saveWindowState();
+    const toTray = latest && latest.settings && latest.settings.close_to_tray && tray;
+    if (!quitting && toTray) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+  win.on('closed', () => {
+    win = null;
+    closePopout(); // Without it the pop-out could be the only window left, with no way back to the main one.
+  });
+  // The window shows the app and nothing else: no navigation away, no new windows.
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!security.isAppUrl(url, RENDERER)) event.preventDefault();
+  });
+  win.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+
+function iconPath() {
+  const file = path.join(__dirname, '..', 'build', 'icon.png');
+  return fs.existsSync(file) ? file : undefined;
+}
+
+function showWindow() {
+  if (!win) createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+// The chat pop-out: a small, frameless, see-through window that can sit on top of a game, dragged by its own
+// header and resized from its corner. Locked, it is click-through, so every click reaches what is behind it.
+
+function popoutStatePath() {
+  return path.join(app.getPath('userData'), 'popout.json');
+}
+
+function loadPopoutState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(popoutStatePath(), 'utf8'));
+    if ([s.width, s.height].every((n) => Number.isInteger(n) && n >= 200 && n <= 4000)) return s;
+  } catch {
+    /* never opened before */
+  }
+  return { width: 380, height: 600 };
+}
+
+function savePopoutState() {
+  if (!popout || popout.isDestroyed()) return;
+  try {
+    fs.writeFileSync(popoutStatePath(), JSON.stringify(popout.getBounds()));
+  } catch {
+    /* not worth interrupting anything */
+  }
+}
+
+// Locked, clicks go through the window, except over its header, so the lock and close buttons stay usable. The
+// main process follows the cursor for this, not the page: the page answers too late for a quick click, so the
+// header has to be ready before the pointer gets there.
+const HEADER = { left: 8, right: 8, top: 4, bottom: 48 }; // The header's box inside the window, in pixels, with slack.
+
+function followCursor(win) {
+  clearInterval(win.igniteTimer);
+  win.igniteTimer = null;
+  if (!win.igniteLocked) {
+    if (!win.isDestroyed()) win.setIgnoreMouseEvents(false);
+    return;
+  }
+  let over = false;
+  const tick = () => {
+    if (win.isDestroyed()) { clearInterval(win.igniteTimer); return; }
+    const point = screen.getCursorScreenPoint();
+    const b = win.getBounds();
+    const inside = point.x >= b.x + HEADER.left && point.x < b.x + b.width - HEADER.right
+      && point.y >= b.y + HEADER.top && point.y < b.y + HEADER.bottom;
+    if (inside !== over) {
+      over = inside;
+      win.setIgnoreMouseEvents(!inside, { forward: true });
+    }
+  };
+  win.setIgnoreMouseEvents(true, { forward: true });
+  tick();
+  win.igniteTimer = setInterval(tick, 16);
+}
+
+function openPopout() {
+  if (popout && !popout.isDestroyed()) {
+    popout.show();
+    popout.focus();
+    return;
+  }
+  const state = loadPopoutState();
+  popout = new BrowserWindow({
+    ...state,
+    minWidth: 260,
+    minHeight: 240,
+    frame: false,
+    transparent: true,
+    hasShadow: false,
+    alwaysOnTop: true,
+    resizable: true,
+    skipTaskbar: true,
+    backgroundColor: '#00000000',
+    title: 'Ignite Chat',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      spellcheck: false,
+    },
+  });
+  popout.once('ready-to-show', () => popout.show());
+  popout.loadFile(path.join(RENDERER, 'popout.html'));
+  popout.webContents.on('will-navigate', (event, url) => {
+    if (!security.isAppUrl(url, RENDERER)) event.preventDefault();
+  });
+  popout.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  popout.on('close', savePopoutState);
+  popout.on('closed', () => {
+    clearInterval(popout.igniteTimer);
+    popout = null;
+    send({ t: 'popout', d: { open: false } });
+  });
+  send({ t: 'popout', d: { open: true } });
+}
+
+function closePopout() {
+  if (popout && !popout.isDestroyed()) popout.close();
+}
+
+function createTray() {
+  const icon = iconPath();
+  if (!icon) return;
+  try {
+    tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }));
+  } catch {
+    tray = null; // No system tray here (some Linux desktops): closing the window then quits.
+    return;
+  }
+  tray.setToolTip('Ignite');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Ignite', click: showWindow },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() },
+  ]));
+  tray.on('click', showWindow);
+}
+
+function createMenu() {
+  const go = (page) => () => { showWindow(); send({ t: 'navigate', d: page }); };
+  const template = [
+    { label: 'Ignite', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'quit' }] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Overview', accelerator: 'CmdOrCtrl+1', click: go('overview') },
+        { label: 'Stream Control', accelerator: 'CmdOrCtrl+2', click: go('stream') },
+        { label: 'Live Chat', accelerator: 'CmdOrCtrl+3', click: go('chat') },
+        { label: 'Alerts', accelerator: 'CmdOrCtrl+4', click: go('alerts') },
+        { label: 'Overlays', accelerator: 'CmdOrCtrl+5', click: go('overlays') },
+        { type: 'separator' },
+        { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+        ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'toggleDevTools' }, { role: 'reload' }]),
+      ],
+    },
+    { label: 'Help', submenu: [{ label: 'Setup guide', click: go('setup') }] },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// Messages from the window: each is checked before it does anything.
+
+function guarded(event, fn) {
+  if (!event.senderFrame || !security.isAppUrl(event.senderFrame.url, RENDERER)) throw new Error('Not allowed.');
+  return fn();
+}
+
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    try {
+      return await guarded(event, () => fn(...args));
+    } catch (error) {
+      if (error instanceof validate.InvalidMessage) throw new Error('That request was not valid.');
+      throw new Error(error.message || 'That did not work. Try again.');
+    }
+  });
+}
+
+/** Like `handle`, but `fn` also gets the window that called it (the few things that act on one window, not core). */
+function handleOnWindow(channel, fn) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    try {
+      return await guarded(event, () => fn(BrowserWindow.fromWebContents(event.sender), ...args));
+    } catch (error) {
+      throw new Error(error.message || 'That did not work. Try again.');
+    }
+  });
+}
+
+function registerIpc() {
+  handle('ignite:state', async () => {
+    latest = await core().get('/state');
+    return latest;
+  });
+  handle('ignite:command', (message) => core().post('/command', validate.request(message)));
+  handle('ignite:call', (message) => core().post('/call', validate.request(message)));
+  handle('ignite:query', (message) => core().post('/query', validate.request(message)));
+  handle('ignite:settings', (message) => core().post('/settings', validate.settingsChange(message)));
+  handle('ignite:copy', (value) => {
+    clipboard.writeText(validate.text(value, 4000));
+    return true;
+  });
+  handle('ignite:external', async (target) => {
+    let url = null;
+    if (typeof target === 'string') url = security.externalUrl(target);
+    else if (target && typeof target.overlay === 'string' && latest && latest.links && latest.links[target.overlay]) {
+      url = latest.links[target.overlay].url;
+    }
+    if (!url || !security.isOpenableUrl(url)) throw new Error('That link cannot be opened.');
+    await shell.openExternal(url);
+    return true;
+  });
+  handle('ignite:prefs-get', (key) => prefs.get(validate.prefKey(key)));
+  handle('ignite:prefs-set', ({ key, value } = {}) => {
+    prefs.set(key, validate.pref(key, value));
+    return true;
+  });
+  handle('ignite:info', () => ({
+    version: app.getVersion(), platform: process.platform, electron: process.versions.electron,
+  }));
+  handle('ignite:look', (look) => {
+    if (look !== 'glass' && look !== 'classic') throw new validate.InvalidMessage('bad look');
+    if (!win) return false;
+    if (process.platform === 'win32') win.setBackgroundMaterial(look === 'glass' ? 'acrylic' : 'none');
+    if (process.platform === 'darwin') win.setVibrancy(look === 'glass' ? 'under-window' : null);
+    return true;
+  });
+  handle('ignite:pick-background', async () => {
+    if (!win) return null;
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Choose a background picture',
+      filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }],
+      properties: ['openFile'],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    return core().post('/call', { name: 'set_background_file', args: { path: result.filePaths[0] } });
+  });
+  handle('ignite:retry-core', () => {
+    backend.retry();
+    return true;
+  });
+  handle('ignite:popout-open', () => {
+    openPopout();
+    return true;
+  });
+  handleOnWindow('ignite:popout-close', (target) => {
+    if (target) target.close();
+    return true;
+  });
+  handleOnWindow('ignite:popout-lock', (target, locked) => {
+    if (!target) return false;
+    target.igniteLocked = locked === true;
+    followCursor(target);
+    return true;
+  });
+}
+
+// Start up and shut down.
+
+function pictures() {
+  protocol.handle('ignite-image', async (request) => {
+    try {
+      const url = new URL(request.url);
+      if (url.hostname === 'bg') return await core().request('GET', '/bg-file'); // The dashboard background picture.
+      const remote = url.searchParams.get('url') || '';
+      const kind = url.searchParams.get('kind') || '';
+      return await core().request('GET', `/image?url=${encodeURIComponent(remote)}${kind ? `&kind=${kind}` : ''}`);
+    } catch {
+      return new Response('', { status: 404 });
+    }
+  });
+}
+
+function hardenSession() {
+  const ses = session.defaultSession;
+  const policy = security.contentSecurityPolicy();
+  ses.webRequest.onHeadersReceived((details, callback) => {
+    const headers = { ...details.responseHeaders };
+    if (details.url.startsWith('file:')) headers['Content-Security-Policy'] = [policy];
+    callback({ responseHeaders: headers });
+  });
+  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', showWindow);
+  app.whenReady().then(() => {
+    prefs = new Prefs(path.join(app.getPath('userData'), 'prefs.json'));
+    hardenSession();
+    pictures();
+    registerIpc();
+    createMenu();
+    createTray();
+    createWindow();
+    backend.start();
+  });
+  app.on('window-all-closed', () => {
+    if (quitting || !tray) app.quit();
+  });
+  app.on('activate', showWindow);
+  app.on('before-quit', (event) => {
+    if (quitting) return;
+    quitting = true;
+    event.preventDefault();
+    closePopout();
+    if (client) client.close();
+    backend.stop().finally(() => app.exit(0));
+  });
+}

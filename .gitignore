@@ -4,7 +4,7 @@ __pycache__/
 .env
 *.sqlite3
 *.egg-info/
-build/
+/build/
 dist/
 packaging/bundled_keys.json
 packaging/bundled_config.json
@@ -16,3 +16,5 @@ maindoc/
 # Android signing keys: never in the repository.
 *.keystore
 *.jks
+desktop/node_modules/
+desktop/dist/

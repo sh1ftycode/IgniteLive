@@ -63,7 +63,7 @@ def register_device(base_url: str, name: str = "", transport: Transport = urllib
                                 {"Content-Type": "application/json", "Accept": "application/json"},
                                 json.dumps({"name": name[:28]}).encode())
     except TransportError as error:
-        raise BackendError("Could not reach the Ignite server.") from error
+        raise BackendError("Ignite can't reach your account right now. Your local settings are still available.") from error
     try:
         payload = json.loads(raw) if raw else {}
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -110,7 +110,7 @@ def _post(base_url: str, path: str, body: dict, transport: Transport) -> tuple[i
         status, raw = transport("POST", base_url + path, {"Content-Type": "application/json",
                                                           "Accept": "application/json"}, json.dumps(body).encode())
     except TransportError as error:
-        raise BackendUnreachable("Could not reach the Ignite server.") from error
+        raise BackendUnreachable("Ignite can't reach your account right now. Your local settings are still available.") from error
     try:
         payload = json.loads(raw) if raw else {}
     except (json.JSONDecodeError, UnicodeDecodeError):
@@ -132,6 +132,20 @@ def start_sign_in(base_url: str, name: str = "", platform: str = "",
                           max(2.0, float(payload.get("interval", 5))))
     except (KeyError, TypeError, ValueError) as error:
         raise BackendError("The server's sign-in answer didn't make sense.") from error
+
+
+def password_sign_in(base_url: str, username: str, password: str, create: bool, name: str = "", platform: str = "",
+                     transport: Transport = urllib_transport) -> tuple[str, str]:
+    """Sign in to an Ignite account (or make one) with a username and password: (token, username).
+    Raises BackendError with a message that is fit to show."""
+    status, payload = _post(base_url, "/v1/auth/register" if create else "/v1/auth/login",
+                            {"username": username, "password": password, "name": name or device_name(),
+                             "platform": platform or device_platform()}, transport)
+    if status in (404, 405):
+        raise BackendError("Signing in with a password isn't available yet. Use the browser sign-in instead.")
+    if status in (200, 201) and isinstance(payload.get("token"), str):
+        return payload["token"], str(payload.get("username", username))
+    raise BackendError(str(payload.get("message") or "Ignite couldn't complete that. Try again in a moment."))
 
 
 def poll_sign_in(base_url: str, device_code: str, transport: Transport = urllib_transport) -> tuple[str, str] | None:
@@ -293,8 +307,8 @@ class BackendClient:
                 wait = next(delays, None)
                 if wait is None:
                     log.warning("Ignite server unreachable: %s %s (%s)", method, path, error)
-                    raise BackendUnreachable("Could not reach the Ignite server. Check your connection; Ignite "
-                                             "keeps trying.") from error
+                    raise BackendUnreachable("Ignite can't reach your account right now. Your local settings are still "
+                                             "available, and Ignite keeps trying.") from error
                 log.info("Ignite server did not answer %s %s (%s); trying again in %.1f s", method, path, error, wait)
                 self._sleep(wait)
         try:

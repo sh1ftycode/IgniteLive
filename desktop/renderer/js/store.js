@@ -1,0 +1,94 @@
+// One place for everything the interface shows. The core is the source of truth: this only mirrors what it sends.
+// Pages watch the parts they use, and only those parts cause them to redraw.
+
+export const CHAT_KEPT = 500;
+export const NOTICES_KEPT = 50;
+
+export function createStore() {
+  const state = {
+    ready: false, // Have we ever received the full state?
+    backend: 'starting', // starting | ready | reconnecting | restarting | failed
+    updatedAt: 0,
+    chat: [],
+    notices: [],
+    categories: [],
+    signIn: null,
+    keyLink: null,
+  };
+  const watchers = new Set();
+  let scheduled = false;
+  let changed = new Set();
+
+  function notify(keys) {
+    for (const key of keys) changed.add(key);
+    if (scheduled) return;
+    scheduled = true;
+    queueMicrotask(() => {
+      scheduled = false;
+      const keysNow = changed;
+      changed = new Set();
+      for (const watcher of [...watchers]) {
+        if (watcher.keys === '*' || watcher.keys.some((k) => keysNow.has(k))) watcher.fn(state, keysNow);
+      }
+    });
+  }
+
+  function apply(message) {
+    switch (message.t) {
+      case 'state': {
+        const keys = Object.keys(message.d);
+        for (const key of keys) state[key] = message.d[key];
+        state.ready = true;
+        state.updatedAt = Date.now();
+        notify([...keys, 'ready', 'updatedAt']);
+        break;
+      }
+      case 'patch':
+        state[message.k] = message.d;
+        state.updatedAt = Date.now();
+        notify([message.k]);
+        break;
+      case 'chat':
+        state.chat = state.chat.length >= CHAT_KEPT ? [...state.chat.slice(-(CHAT_KEPT - 1)), message.d] : [...state.chat, message.d];
+        notify(['chat']);
+        break;
+      case 'chat_history':
+        state.chat = message.d.slice(-CHAT_KEPT);
+        notify(['chat']);
+        break;
+      case 'notice':
+        state.notices = [{ ...message.d, at: Date.now() }, ...state.notices].slice(0, NOTICES_KEPT);
+        notify(['notices']);
+        break;
+      case 'categories':
+        state.categories = message.d;
+        notify(['categories']);
+        break;
+      case 'sign_in':
+        state.signIn = message.d;
+        notify(['signIn']);
+        break;
+      case 'link':
+        state.keyLink = message.d;
+        notify(['keyLink']);
+        break;
+      case 'backend':
+        state.backend = message.d.state;
+        notify(['backend']);
+        break;
+      default:
+        break;
+    }
+  }
+
+  return {
+    state,
+    apply,
+    /** Calls `fn(state, changedKeys)` when any of `keys` (or anything, with '*') changes. Returns the unsubscribe. */
+    watch(keys, fn) {
+      const watcher = { keys, fn };
+      watchers.add(watcher);
+      return () => watchers.delete(watcher);
+    },
+  };
+}

@@ -55,6 +55,7 @@ from ignite_live.integrations.backend import (
     BackendClient,
     BackendError,
     CachedKey,
+    password_sign_in,
     register_device,
     start_sign_in,
     wait_for_sign_in,
@@ -302,6 +303,7 @@ class Controller(QObject):
     def __init__(self, runtime: Runtime, settings_path: Path | None = None) -> None:
         super().__init__()
         self.runtime = runtime
+        self.listeners: list[Callable[[str, object], None]] = []
         self.settings_path = settings_path or settings_store.default_path()
         self.settings = settings_store.load(self.settings_path)
         self._move_to_main_server()
@@ -473,6 +475,7 @@ class Controller(QObject):
         self.panic_changed.connect(lambda on: self._publish("panic", on))
         self.playlist_changed.connect(lambda info: self._publish("playlist", info))
         self.tts_mute_changed.connect(lambda muted: self._publish("tts_muted", muted))
+        self.radio_changed.connect(lambda text: self._publish("radio", text))
         self.notice.connect(lambda level, text: self._publish("notice", {"level": level, "text": text}))
         # The web dashboard's other tabs.
         self.goals_changed.connect(lambda goals: self._publish("goals", goals))
@@ -2946,6 +2949,26 @@ class Controller(QObject):
         self.runtime.blocking(work, on_success=lambda found: (self.busy_changed.emit("sign-in", False), done(found)),
                               on_error=failed)
 
+    def sign_in_with_password(self, username: str, password: str, create: bool) -> None:
+        """The Account page's own sign-in and sign-up forms (the browser flow is sign_in_to_server)."""
+        url = main_server()
+        if not url:
+            self.notice.emit("error", "This version of Ignite can't sign in to an account.")
+            return
+
+        def done(found: tuple[str, str]) -> None:
+            token, name = found
+            if not keychain.save(keychain.BACKEND_TOKEN, token):
+                self.notice.emit("error", "No system keychain was found, so Ignite can't stay signed in.")
+                return
+            self.save_settings(replace(self.settings, backend_url=url, server_username=name, remote_control=True))
+            self.check_backend(pull_settings=True)
+            self.server_sign_in.emit(self.server_account())
+            self.notice.emit("info", f"Created your Ignite account, {name}." if create
+                             else f"Signed in to your Ignite account as {name}.")
+
+        self._run("sign-in", lambda: password_sign_in(url, username.strip(), password, create), on_success=done)
+
     def cancel_server_sign_in(self) -> None:
         if getattr(self, "_sign_in_cancel", None) is not None:
             self._sign_in_cancel.set()
@@ -3029,6 +3052,8 @@ class Controller(QObject):
             self.runtime.loop.call_soon_threadsafe(self._publish_now, kind, data)
 
     def _publish_now(self, kind: str, data) -> None:
+        for listener in self.listeners:  # The desktop interface (bridge/server.py), on the loop thread.
+            listener(kind, data)
         if kind in api.STATE_KINDS:
             self.api.set_state(kind, data)
         elif kind == "notice":

@@ -1,0 +1,82 @@
+/* The floating chat window: a small frosted panel over whatever is behind it. Its own page, so it styles itself. */
+html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; }
+body { font: 400 13px/1.4 'Inter', system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+
+#popout { position: relative; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+
+/* The panel behind everything. Its opacity is the streamer's "Background" setting. */
+.popout-bg { position: absolute; inset: 0; z-index: 0; border-radius: 14px; pointer-events: none;
+  background: color-mix(in srgb, var(--bg) calc(var(--popout-opacity, 55%)), transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+#popout.locked .popout-bg { border-color: transparent; box-shadow: none; }
+#popout > :not(.popout-bg) { position: relative; z-index: 1; }
+#popout.locked .popout-bg { background: color-mix(in srgb, var(--bg) calc(var(--popout-opacity, 55%) * .6), transparent); }
+
+/* Header: the drag handle, tabs and buttons. Solid enough to read over anything. */
+.popout-header { -webkit-app-region: drag; display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 6px;
+  border-radius: 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); }
+.popout-header > * { -webkit-app-region: no-drag; }
+#popout.locked .popout-header { background: color-mix(in srgb, var(--panel) 88%, transparent); border-color: var(--accent); }
+.popout-tabs { display: flex; gap: 2px; background: var(--bg); padding: 2px; border-radius: 8px; }
+.popout-tab { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px;
+  background: none; color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 500; }
+.popout-tab:hover { color: var(--text); }
+.popout-tab[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 45%, var(--panel)); color: #fff; }
+.popout-spacer { flex: 1; }
+.popout-icon-btn { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+.popout-icon-btn:hover { background: var(--panel-2); color: var(--text); }
+.popout-lock[aria-pressed="true"] { color: #fff; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+#popout.locked .hide-when-locked { display: none; }
+#popout:not(.locked) .popout-header { cursor: move; }
+
+/* Stats: small pills over the chat. */
+.popout-stats { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 2px; }
+.popout-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 11px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--border); font-size: 11px; font-variant-numeric: tabular-nums; }
+.popout-chip.strong { background: color-mix(in srgb, var(--accent) 35%, var(--panel)); border-color: transparent; font-weight: 600; }
+
+/* Body: the chat list or the viewer list fills the rest. */
+.popout-body { flex: 1; min-height: 0; position: relative; border-radius: 10px; }
+.popout-list { position: absolute; inset: 0; overflow: auto; padding: 0 2px; }
+.popout-list .chat-row { background: none; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); height: auto; min-height: 44px; padding: 6px 8px; }
+.popout-list .chat-row:hover { background: color-mix(in srgb, var(--panel) 40%, transparent); }
+.popout-list .avatar { width: 26px; height: 26px; font-size: 10px; }
+.popout-list .chat-body .who b { font-size: 12px; }
+.popout-list .chat-body .text { font-size: 13px; color: var(--text); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.popout-list .badge { font-size: 10px; height: 16px; }
+.popout-list .chat-row.gift { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.popout-audience { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 4px; }
+.popout-person { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--panel) 60%, transparent); }
+.popout-person .avatar { width: 24px; height: 24px; font-size: 10px; flex: none; }
+.popout-empty { padding: 18px 8px; text-align: center; color: var(--muted); }
+.grow { flex: 1; min-width: 0; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.muted { color: var(--muted); }
+.small { font-size: 11px; }
+
+/* Music: the three buttons and the title, in one strip. */
+.popout-music { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px; border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); }
+.popout-music .popout-icon-btn { width: 26px; height: 26px; background: var(--panel-2); color: var(--text); }
+.popout-music .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 12px; }
+.popout-music[hidden], .popout-stats[hidden] { display: none; }
+
+/* Options menu. */
+.popout-menu { position: absolute; top: 46px; right: 8px; width: 230px; z-index: 5; box-sizing: border-box; padding: 10px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 14px 34px rgba(0,0,0,.5);
+  display: flex; flex-direction: column; gap: 4px; }
+.popout-menu-title { margin: 6px 0 2px; font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.popout-menu-title:first-child { margin-top: 0; }
+.popout-check { display: flex; align-items: center; gap: 8px; height: 26px; cursor: pointer; border-radius: 6px; padding: 0 4px; }
+.popout-check:hover { background: var(--panel-2); }
+.popout-check input { accent-color: var(--accent); }
+.popout-slider { display: grid; grid-template-columns: 1fr 44px; align-items: center; gap: 4px 8px; padding: 4px; }
+.popout-slider > span:first-child { grid-column: 1 / 3; color: var(--muted); font-size: 12px; }
+.popout-slider input { accent-color: var(--accent); }
+.popout-value { color: var(--text); text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
+/* A drag region swallows the mouse, so while locked the header must be ordinary: its hover is what unlocks it. */
+#popout.locked .popout-header { -webkit-app-region: no-drag; }
+.popout-hint { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.popout-hint[hidden] { display: none; }

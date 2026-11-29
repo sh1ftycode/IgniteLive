@@ -103,6 +103,11 @@ def rate_limit_delay(error: SignatureRateLimitError, now: float) -> float:
     return min(max(delay, 5.0), 3600.0)
 
 
+def _milliseconds(stamp: int) -> int:
+    """A chat timestamp in milliseconds. Seconds are accepted too: a unit mix-up must not drop every comment."""
+    return stamp * 1000 if 0 < stamp < 10**11 else stamp
+
+
 def _image_url(image: Any) -> str:
     """First URL of a TikTok ImageModel, or "" (payloads often omit images)."""
     urls = getattr(image, "url_list", None) or []
@@ -184,8 +189,10 @@ class TikTokChat:
                 delay = OFFLINE_POLL_SECONDS
                 self._status(ConnectionState.DEGRADED, f"{self.unique_id} is not live. Checking again in 60s.")
             except UserNotFoundError:
-                self._status(ConnectionState.ERROR, f"TikTok has no user {self.unique_id}.")
-                return
+                # TikTok also answers this when it blocks the page for a moment, so keep checking instead of giving up.
+                attempt = 0
+                delay = OFFLINE_POLL_SECONDS
+                self._status(ConnectionState.DEGRADED, f"TikTok has no LIVE for {self.unique_id} yet. Checking again in 60s.")
             except AgeRestrictedError:
                 self._status(ConnectionState.ERROR, "This LIVE is age-restricted and can't be read anonymously.")
                 return
@@ -273,8 +280,9 @@ class TikTokChat:
             self._room_task = asyncio.get_running_loop().create_task(self._watch_room_info(self._client))
 
     async def _handle_comment(self, event: Any) -> None:
-        created = int(getattr(getattr(event, "common", None), "create_time", 0) or 0)
+        created = _milliseconds(int(getattr(getattr(event, "common", None), "create_time", 0) or 0))
         if created and created < self._connected_at_ms:
+            log.info("Skipped a TikTok comment from before this connection (%s)", self.unique_id)
             return
         text = str(getattr(event, "content", "") or "")
         if text:

@@ -5,6 +5,37 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 1.9.4
+
+### New
+
+- **Windows only in this release.** The installer is `Ignite-Setup-1.9.4.exe`. Linux, Flatpak and Android builds are not
+  part of 1.9.4. The new interface does not update itself yet: download the new installer from this release.
+- **An Electron interface**, in `desktop/`, in front of the same core: Overview, Stream Control, Live Chat, Alerts,
+  Music, Games, Viewers, Overlays, Themes, Analytics, API & Integrations, Preferences, Account and a setup guide, with
+  the editors for rules, goals, games, themes, points and profiles, a floating pop-out chat window, a dashboard
+  background picture, and overlay accent/font/custom-CSS overrides. See `docs/ELECTRON.md`.
+- Music can play in Ignite itself from the new interface, and album art now loads there.
+- **Sign in or create an Ignite account with a username and password** (new account endpoints and an app method for
+  them), next to the existing browser sign-in.
+- Messages about your account no longer say "server" or show addresses.
+
+### Fixed
+
+- The pop-out chat's padlock needed several clicks to unlock. The header now stays clickable while the window is
+  locked, and clicks pass through everywhere else.
+- Chat from TikTok was dropped when TikTok sent comment times in seconds. Both units are accepted now.
+- A TikTok LIVE that TikTok reported as "not found" stopped the chat until restart. It now keeps checking every minute.
+- Text to speech keeps using the current Windows output device, so a changed output gets the voice.
+- Autoplay has its own card on the Music page, with its status line.
+
+### Fixed (earlier)
+
+- **Updating from the app could quietly do nothing.** The setup was started while Ignite was still closing, and now
+  and then it was gone within half a second without replacing anything, so Ignite just came back as the old version.
+  The update now waits until Ignite has fully exited, then runs the setup, and the setup writes its own log to
+  `ignite-setup.log` in Ignite's logs folder, so a failed update explains itself.
+
 ## 1.9.3
 
 ### New and changed

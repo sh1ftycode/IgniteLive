@@ -399,16 +399,45 @@ def _windows_swap_script(new: Path, target: Path, relaunch: bool) -> Path:
     return script
 
 
+def _installer_script(setup: Path, relaunch: bool) -> Path:
+    """A .cmd that waits for this Ignite to close, then runs the setup silently, leaving the setup's own log in
+    Ignite's logs folder. Starting the setup while Ignite was still quitting raced with it: now and then the setup
+    was gone within half a second without replacing a file, and Ignite just never came back."""
+    log_dir = setup.parent.parent / "logs"
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        log_dir = Path(tempfile.gettempdir())
+    args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS"
+    if relaunch:
+        args += " /RELAUNCH=1"
+    args += f' /LOG="{log_dir / "ignite-setup.log"}"'
+    lines = [
+        "@echo off",
+        "chcp 65001 >nul",  # UTF-8: folder names with accents (a user name in the path) stay intact.
+        "setlocal",
+        ":wait",
+        # The system's own tools by full path (a PATH with Git's Unix `find` first would break this), and ping as the
+        # pause: `timeout` refuses to run without a console, and this has none.
+        rf'"%SystemRoot%\System32\tasklist.exe" /FI "PID eq {os.getpid()}" 2>nul | "%SystemRoot%\System32\find.exe" '
+        rf'"{os.getpid()}" >nul && ("%SystemRoot%\System32\ping.exe" -n 2 127.0.0.1 >nul & goto wait)',
+        # Not `/wait`: the script has nothing left to do, and the setup replaces Ignite on its own.
+        f'start "" "{setup}" {args}',
+        'del "%~f0"',
+    ]
+    script = Path(tempfile.gettempdir()) / f"ignite-update-{secrets.token_hex(4)}.cmd"
+    script.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8", newline="")  # As written: no extra \r.
+    return script
+
+
 def install(file: Path, how: Install, relaunch: bool) -> None:
     """Hand over to the downloaded update. The caller quits Ignite straight after."""
     if how.kind == INSTALLER:
-        # Silent: no wizard. The setup waits for Ignite to close (CloseApplications), replaces it in place,
+        # Silent: no wizard. A script waits for Ignite to exit, then runs the setup, which replaces Ignite in place
         # and with /RELAUNCH=1 starts it again (see packaging/installer.iss).
-        args = [str(file), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"]
-        if relaunch:
-            args.append("/RELAUNCH=1")
-        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        subprocess.Popen(args, creationflags=flags, close_fds=True)
+        script = _installer_script(file, relaunch)
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        subprocess.Popen(["cmd.exe", "/c", str(script)], creationflags=flags, close_fds=True)
     elif how.kind == APPIMAGE and how.target is not None:
         os.chmod(file, 0o755)
         os.replace(file, how.target)  # Same folder, so it's one atomic swap; the running copy keeps its mount.

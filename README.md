@@ -260,6 +260,17 @@ good-looking live setup. Ignite puts all of that into one program.
 See [docs/DESIGN.md](docs/DESIGN.md) for the research, architecture, risks,
 and what's been verified.
 
+## The new interface (Electron)
+
+Ignite is moving to an Electron interface (`desktop/`) in front of the same Python core. It runs end to end today and
+is not yet what the installers ship; see [docs/ELECTRON.md](docs/ELECTRON.md) for what is done, what is not, and how to
+run, test and build it:
+
+```
+cd desktop && npm install && npm start     # needs the Python core: pip install -e ".[desktop]"
+python packaging/build_desktop.py          # installer for this OS (core + interface)
+```
+
 ## Releasing
 
 1. Set `__version__` in `src/ignite_live/__init__.py` and add a `## X.Y.Z`
