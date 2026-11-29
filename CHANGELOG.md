@@ -15,6 +15,14 @@ Ignite 2.0.0 is the new Ignite: the Electron app is the only interface, and the 
   Skipping the guide also hides it.
 - **Music player fits the Music page.** The in-app player fills the width of its box on the Music page.
 
+### Fixed
+
+- **Text to speech plays.** Voices from Edge and TikTok were blocked by the window's security policy. They play now.
+- **The Music player fills its box.** The in-app player is a full embed on the Music page, and the song fills the box.
+- **Overlay appearance is on the Overlays page.** Accent, font and custom CSS moved there from the Themes page.
+- **New icon.** The app, the website and the web panel use the violet Ignite flame.
+- **Setup guide.** It goes away for good once every step is done.
+
 ### Changed
 
 - **The PyQt interface is removed.** The core no longer uses Qt. Signals and timers are plain Python (`core/signals.py`),
