@@ -57,14 +57,15 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "Ignite-Desktop-Setup-${version}.exe"
+      "artifactName": "Ignite-Setup-${version}.exe"
     },
     "mac": {
       "target": [
         "dmg"
       ],
       "category": "public.app-category.video",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "artifactName": "Ignite-${version}-${arch}.${ext}"
     },
     "linux": {
       "target": [
@@ -72,7 +73,7 @@
       ],
       "category": "AudioVideo",
       "icon": "build/icon.png",
-      "artifactName": "Ignite-Desktop-${version}-${arch}.${ext}"
+      "artifactName": "Ignite-${version}-${arch}.${ext}"
     }
   },
   "dependencies": {

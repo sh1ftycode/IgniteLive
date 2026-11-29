@@ -7,18 +7,19 @@ For versions before 1.6.1, see the
 
 ## 1.9.6
 
-### Fixed
+Ignite is now the Electron app only. The PyQt app is no longer built or released.
 
-- **Updates from 1.9.2, 1.9.3 and 1.9.4 install.** The app used to close and then come back as the old version, because
-  the installer was started while the old Ignite was still closing, and files in use were not replaced. The installer
-  now waits for Ignite to close (up to a minute), then installs and starts the new version. Ignite stops itself if it
-  is still open after that minute.
-- If an update still doesn't install, download `Ignite-Setup-1.9.6.exe` from this release and run it once. Your
-  settings, profiles and keys are kept.
+### New
 
-### Also in this release
+- **Ignite Desktop only.** This release is the Electron app, with everything listed under 1.9.5. The files keep the
+  names of the earlier releases: `Ignite-Setup-1.9.6.exe` for Windows, `Ignite-1.9.6-x86_64.AppImage` for Linux, and
+  `Ignite-1.9.6-arm64.dmg` for macOS (the macOS build is not tested on a Mac yet).
 
-- Everything in 1.9.5, including the Electron interface (Ignite Desktop) and the PyQt app's installer.
+### Changed
+
+- **The PyQt app is no longer released.** Its last release is 1.9.5. If you still run the PyQt app, its in-app update
+  asks for `Ignite-Setup-1.9.6.exe`, which is Ignite Desktop. Ignite Desktop installs into its own folder, `Ignite Desktop`, and keeps your settings, profiles and keys in `%APPDATA%\Ignite`. If the update doesn't start, download
+  `Ignite-Setup-1.9.6.exe` from this release and run it.
 
 ## 1.9.5
 

@@ -1,6 +1,5 @@
-# Releases: a tag "v<version>" builds the Windows installer of the PyQt app (Ignite-Setup-<version>.exe, which the
-# in-app updater of earlier versions reads) and the Electron interface (desktop.yml), then publishes them as a GitHub
-# release with SHA256SUMS.txt. Ignite's updater installs only a file whose checksum is listed there.
+# Releases: a tag "v<version>" builds Ignite Desktop (the Electron app, desktop.yml) for Windows, macOS and Linux, and
+# publishes it as a GitHub release with SHA256SUMS.txt. Ignite's updater installs only a file whose checksum is listed there.
 name: Build
 
 on:
@@ -12,87 +11,7 @@ permissions:
   contents: write  # The release job, on tag pushes.
 
 jobs:
-  build:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-          cache: pip
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install
-        run: pip install -e ".[desktop,build]"
-
-      # tests/ is kept private; this runs only in a copy of the repo that has it.
-      - name: Test
-        if: hashFiles('tests/**/*.py') != ''
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python -m unittest
-
-      # The main Ignite server's address comes from a repository secret, so it isn't in the source on GitHub.
-      - name: Main server
-        env:
-          IGNITE_MAIN_SERVER: ${{ secrets.IGNITE_MAIN_SERVER }}
-        shell: python
-        run: |
-          import json, os
-          url = os.environ.get("IGNITE_MAIN_SERVER", "").strip()
-          if url:
-              with open("packaging/bundled_config.json", "w", encoding="utf-8") as handle:
-                  json.dump({"main_server": url}, handle)
-          print("Main server bundled." if url else "No IGNITE_MAIN_SERVER secret: Hosted links need a server set by hand.")
-
-      - name: Install Inno Setup
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
-            choco install innosetup --no-progress -y
-          }
-
-      # The PyQt app's installer (Ignite-Setup-<version>.exe). The Electron build is in desktop.yml.
-      - name: Build
-        run: python packaging/build.py
-
-      # Launch the real app and check its log: catches modules or files that PyInstaller missed.
-      - name: Smoke-test the exe
-        shell: pwsh
-        env:
-          QT_QPA_PLATFORM: offscreen
-          IGNITE_CONFIG_DIR: ${{ runner.temp }}\ignite-smoke
-        run: |
-          $app = Start-Process dist\Ignite\Ignite.exe -PassThru
-          Start-Sleep -Seconds 20
-          $log = Get-Content "$env:IGNITE_CONFIG_DIR\logs\ignite.log" -Raw
-          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
-          Write-Output $log
-          if ($log -notmatch "WinVaultKeyring") { throw "The exe can't reach Windows Credential Manager." }
-          if ($log -notmatch "overlay: degraded") { throw "The overlay server didn't start." }
-
-      # Ignite's updater only installs a file whose SHA-256 matches this list.
-      - name: Checksums
-        shell: pwsh
-        run: |
-          $installer = Get-ChildItem dist -Filter "Ignite-Setup-*.exe" | Select-Object -First 1
-          if (-not $installer) { throw "No Ignite-Setup-*.exe was built." }
-          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLower()
-          "$hash  $($installer.Name)" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
-          Get-Content dist/SHA256SUMS.txt
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Ignite-windows
-          path: |
-            dist/Ignite-Setup-*.exe
-            dist/SHA256SUMS.txt
-
-  # The Electron interface: the same installers and the update metadata electron-updater reads (latest*.yml).
+  # The Electron app: the installers and the update metadata electron-updater reads (latest*.yml).
   desktop:
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/desktop.yml
@@ -100,21 +19,28 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, desktop]
+    needs: [desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4  # For CHANGELOG.md.
 
       - uses: actions/download-artifact@v4
         with:
-          name: Ignite-windows
-          path: dist
-
-      - uses: actions/download-artifact@v4
-        with:
           pattern: Ignite-desktop-*
           path: dist
           merge-multiple: true
+
+      # Ignite's updater only installs a file whose SHA-256 matches this list: the Windows installer and the Linux
+      # AppImage, under the names the updater asks for.
+      - name: Checksums
+        run: |
+          cd dist
+          test -f Ignite-Setup-*.exe || { echo "::error::No Ignite-Setup-*.exe was built."; exit 1; }
+          : > SHA256SUMS.txt
+          for file in Ignite-Setup-*.exe Ignite-*-x86_64.AppImage; do
+            [ -f "$file" ] && sha256sum "$file" >> SHA256SUMS.txt
+          done
+          cat SHA256SUMS.txt
 
       # The release page starts with this version's section of CHANGELOG.md ("## 1.6.1" up to the next
       # "## "); GitHub's generated notes (merged PRs, compare link) follow it. Outside dist/: not uploaded.
