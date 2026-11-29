@@ -54,11 +54,6 @@ html[data-style="pill"] .card.np { border-radius: 999px; }
 html[data-style="neon"] .card.np { border-radius: 14px; border: 2px solid var(--accent, #a78bfa);
   box-shadow: 0 0 18px var(--accent, #a78bfa), inset 0 0 14px color-mix(in srgb, var(--accent, #a78bfa) 35%, transparent); }
 html[data-style="neon"] .art { border-radius: 10px; }
-html[data-style][data-bar="large"] .card.np { height: 6.6em; padding: 0.7em 1.4em 0.7em 0.7em; gap: 1em; }
-html[data-style][data-bar="large"] .art { width: 5.2em !important; height: 5.2em !important; }
-html[data-style][data-bar="large"] .title { font-size: 1.6em; }
-html[data-style][data-bar="large"] .meta { font-size: 0.95em; }
-html[data-style][data-bar="large"] .body .bar { margin-top: 0.6em; height: 4px; }
 </style>
 </head>
 <body>
@@ -80,11 +75,6 @@ html[data-style][data-bar="large"] .body .bar { margin-top: 0.6em; height: 4px; 
 </section></div>
 <script>
 if (new URLSearchParams(location.search).get("host") === "app") document.documentElement.classList.add("app");
-{
-  const look = new URLSearchParams(location.search);
-  if (look.get("style") === "pill" || look.get("style") === "neon") document.documentElement.dataset.style = look.get("style");
-  if (look.get("bar") === "slim" || look.get("bar") === "large") document.documentElement.dataset.bar = look.get("bar");
-}
 /*{{COMMON}}*/
 const $ = (id) => document.getElementById(id);
 // "audio": this copy plays the music. Ignite picks one open Now Playing overlay for that, so a

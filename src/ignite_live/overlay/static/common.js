@@ -9,6 +9,9 @@ const ST = (() => {
   // &size=0.5..3: every overlay's text bigger or smaller than its theme's (themes.css, --size).
   const size = parseFloat(params.get("size") || "");
   if (size > 0) document.documentElement.style.setProperty("--size", String(Math.max(0.5, Math.min(3, size))));
+  // &style=pill or &style=neon: the look of the overlay (themes.css). &bar=slim or &bar=large: its size.
+  if (params.get("style") === "pill" || params.get("style") === "neon") document.documentElement.dataset.style = params.get("style");
+  if (params.get("bar") === "slim" || params.get("bar") === "large") document.documentElement.dataset.bar = params.get("bar");
   const handlers = {};
   let socket = null;
   // Hosted on an Ignite server, a page falls back to Ignite on this PC when the server doesn't answer or the PC

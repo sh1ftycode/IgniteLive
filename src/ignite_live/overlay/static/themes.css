@@ -626,3 +626,12 @@ ul { list-style: none; }
 @keyframes pulse-red { 0%, 100% { box-shadow: 0 0 18px rgba(139, 0, 0, 0.45); } 50% { box-shadow: 0 0 30px rgba(255, 31, 61, 0.55); } }
 @keyframes wave { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Looks for every overlay, set in its link: &style=pill (rounded capsules) or &style=neon (a glowing outline in the
+   accent colour), and &bar=slim or &bar=large (the whole overlay a little smaller or bigger). */
+html[data-style="pill"] .card, html[data-style="pill"] .alert, html[data-style="pill"] .line { border-radius: 999px; }
+html[data-style="neon"] .card, html[data-style="neon"] .alert {
+  border: 2px solid var(--accent, #a78bfa); box-shadow: 0 0 18px var(--accent, #a78bfa); }
+html[data-style="neon"] .line { box-shadow: 0 0 10px color-mix(in srgb, var(--accent, #a78bfa) 60%, transparent); }
+html[data-bar="slim"] { zoom: 0.85; }
+html[data-bar="large"] { zoom: 1.25; }
