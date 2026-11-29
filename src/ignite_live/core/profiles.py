@@ -1,4 +1,4 @@
-"""Profiles: a whole setup in one shareable file. Pure logic, no Qt.
+"""Profiles: a whole setup in one shareable file. Pure logic.
 
 A ``.igniteprofile`` is a zip with ``profile.json`` and the sound files its rules
 use under ``sounds/``. It carries how the stream behaves and looks (rules, goals,

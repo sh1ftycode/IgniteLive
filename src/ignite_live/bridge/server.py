@@ -40,6 +40,7 @@ from ignite_live.core.http import USER_AGENT, TransportError, urllib_transport
 from ignite_live.core.image_store import ImageStore
 from ignite_live.core.images import allowed_image_url
 from ignite_live.core.settings import COMMAND_DEFAULTS, ROLES, Settings
+from ignite_live.core.signals import main as main_thread
 from ignite_live.core.templates import PLACEHOLDERS as TEXT_PLACEHOLDERS
 from ignite_live.core.templates import SAMPLE, TEMPLATES
 from ignite_live.integrations.backend import device_name, device_platform
@@ -55,6 +56,7 @@ from ignite_live.viewers.leaderboard import BOARDS
 log = logging.getLogger(__name__)
 
 CHAT_KEPT = 300  # Chat lines held for an interface that connects (or reconnects) mid-stream.
+INTERFACE_COMMANDS = {"speech_done", "speech_voices"}  # The Electron interface's own replies; not for the API.
 ACTIVITY_KEPT = 300  # Follows, gifts and shares held for Alerts > Activity.
 STATE_DELAY_S = 0.1  # Several changes at once become one new state.
 BODY_MAX = 256 * 1024
@@ -74,7 +76,7 @@ SECRETS = {"discord_webhook": keychain.DISCORD_WEBHOOK, "obs_password": keychain
 IMAGE_TYPES = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"), (b"GIF8", "image/gif"))
 THEME_CALLS = ("apply_theme", "new_theme", "save_theme", "delete_theme", "import_theme")
 # The dashboard background (ui/background.py covers the same ground for the old interface; this is the Electron
-# path: the picture itself is served as plain bytes and coloured with CSS filters, so nothing here needs Qt.
+# path: the picture itself is served as plain bytes and coloured with CSS filters, so nothing here needs a window.
 BG_FOLDER = "backgrounds"
 BG_MAX_FILE = 25 * 1024 * 1024
 BG_PRESETS = {"aurora": "Aurora", "sunset": "Sunset", "forest": "Forest", "ocean": "Ocean"}
@@ -378,7 +380,7 @@ class Bridge:
             self._send({"t": "patch", "k": kind, "d": data})
 
     def _connect_signals(self) -> None:
-        """Changes the controller announces only as Qt signals: send the whole (small) state again, soon."""
+        """Changes the controller announces only as signals: send the whole (small) state again, soon."""
         c = self.controller
 
         def changed(*_args: object) -> None:
@@ -396,9 +398,10 @@ class Bridge:
         c.browser_link.connect(
             lambda title, url: self.loop.call_soon_threadsafe(self._send, {"t": "link", "d": {"title": title, "url": url}}))
         c.chats_cleared.connect(lambda: self.loop.call_soon_threadsafe(self._chat_cleared))
+        c.speech_out.connect(lambda job: self.loop.call_soon_threadsafe(self._send, {"t": "speak", "d": job}))
 
     def _busy_changed(self, name: str, busy: bool) -> None:
-        (self.busy.add if busy else self.busy.discard)(name)  # Qt thread; read only to build a snapshot.
+        (self.busy.add if busy else self.busy.discard)(name)  # main thread; read only to build a snapshot.
 
     def _chat_cleared(self) -> None:
         self.chat.clear()
@@ -421,6 +424,8 @@ class Bridge:
     async def _command(self, request: web.Request) -> web.Response:
         body = await self._body(request)
         name, args = str(body.get("name", "")), body.get("args") or {}
+        if name in INTERFACE_COMMANDS and isinstance(args, dict):
+            return self._interface_command(name, args)
         if name not in api.COMMANDS or not isinstance(args, dict):
             raise CallError("Ignite doesn't take that command.")
         try:
@@ -428,6 +433,18 @@ class Bridge:
         except ValueError as error:
             raise CallError(str(error)) from error
         return web.json_response({"ok": True, "message": scrub(said)})
+
+    def _interface_command(self, name: str, args: dict) -> web.Response:
+        """Replies from the Electron interface itself (its speech engine), never from the API or the web."""
+        c = self.controller
+        if name == "speech_done":
+            job = int(args.get("id") or 0)
+            main_thread.post(lambda: c.speech_finished(job))
+        else:
+            names = args.get("voices")
+            voices = [str(v) for v in names] if isinstance(names, list) else []
+            main_thread.post(lambda: c.set_system_voices(voices))
+        return web.json_response({"ok": True, "message": ""})
 
     async def _settings(self, request: web.Request) -> web.Response:
         body = await self._body(request)
@@ -461,7 +478,7 @@ class Bridge:
         return web.json_response({"ok": True, "settings": public_settings(c.settings)})
 
     def _calls(self) -> dict[str, tuple[Callable[..., Any], tuple[str, ...]]]:
-        """name -> (method run on the GUI thread, the arguments it takes in order). Strings are length-limited."""
+        """name -> (method run on the main thread, the arguments it takes in order). Strings are length-limited."""
         c = self.controller
         return {
             "reconnect_obs": (c.reconnect_obs, ()),
@@ -645,7 +662,7 @@ class Bridge:
 
     def _rules_call(self, name: str, args: dict) -> web.Response:
         """Alerts: add a preset's rules (Auto-Clip, TT Interactive), or import a rules file. Rules keep the ids they
-        have; an import gets new ids, so it never overwrites one of yours (as the PyQt Alerts page did)."""
+        have; an import gets new ids, so it never overwrites one of yours (as the old Alerts page did)."""
         c = self.controller
         raw = list(c.settings.action_rules)
         if name == "add_preset_rules":
@@ -792,7 +809,7 @@ class Bridge:
     # Asking for things that are too big, too slow or too changeable to keep in the state.
 
     async def _on_ui(self, fn: Callable[[], Any], timeout: float = 20) -> Any:
-        """Run ``fn()`` on the GUI thread and wait for what it returns."""
+        """Run ``fn()`` on the main thread and wait for what it returns."""
         done = asyncio.get_running_loop().create_future()
 
         def run() -> None:

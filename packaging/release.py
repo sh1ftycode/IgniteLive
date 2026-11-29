@@ -90,11 +90,11 @@ def check(ver: str, run_tests: bool) -> str:
 
 def test_python() -> str:
     """The project's own environment (.venv), whichever Python started this: a plain `python` is often the
-    system one, without PySide6, aiohttp and the rest, and then every test fails to even import."""
+    system one, without aiohttp and the rest, and then every test fails to even import."""
     for candidate in (ROOT / ".venv" / "bin" / "python", ROOT / ".venv" / "Scripts" / "python.exe"):
         if candidate.exists():
             return str(candidate)
-    probe = subprocess.run([sys.executable, "-c", "import ignite_live, PySide6, aiohttp"], cwd=ROOT,
+    probe = subprocess.run([sys.executable, "-c", "import ignite_live, aiohttp"], cwd=ROOT,
                            capture_output=True)
     if probe.returncode != 0:
         raise ReleaseError("This Python doesn't have Ignite's packages, and there's no .venv in the project. "

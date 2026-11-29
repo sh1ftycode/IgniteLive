@@ -53,7 +53,7 @@ class ViewerStore:
     def __init__(self, path: Path | str, clock=time.time) -> None:
         if isinstance(path, Path):
             path.parent.mkdir(parents=True, exist_ok=True)
-        # Used from the loop thread and (for the Viewers tab) the GUI thread, one at a time.
+        # Used from the loop thread and (for the Viewers tab) the main thread, one at a time.
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._db.executescript(_SCHEMA)
         self._lock = threading.Lock()

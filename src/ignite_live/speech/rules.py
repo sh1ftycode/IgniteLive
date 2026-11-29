@@ -1,4 +1,4 @@
-"""Which chat events get read aloud, and the exact words. Pure logic, no Qt.
+"""Which chat events get read aloud, and the exact words. Pure logic.
 
 Everything comes from Settings (File → Preferences → Text to speech) and the
 ``tts.*`` message templates, so streamers decide the wording, e.g. the default

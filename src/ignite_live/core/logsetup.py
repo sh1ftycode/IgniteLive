@@ -8,19 +8,10 @@ import sys
 import threading
 from logging.handlers import RotatingFileHandler
 
-from PySide6.QtCore import QtMsgType, qInstallMessageHandler
-
 from ignite_live.core import settings
 
 LOG_BYTES = 2 * 1024 * 1024  # Per file; ignite.log rolls over to ignite.log.1 … .3.
 LOG_BACKUPS = 3
-QT_LEVELS = {
-    QtMsgType.QtDebugMsg: logging.DEBUG,
-    QtMsgType.QtInfoMsg: logging.INFO,
-    QtMsgType.QtWarningMsg: logging.WARNING,
-    QtMsgType.QtCriticalMsg: logging.ERROR,
-    QtMsgType.QtFatalMsg: logging.CRITICAL,
-}
 
 
 class _LogWriter:
@@ -73,8 +64,6 @@ def setup_logging() -> None:
     # IgniteLiveAPI logs every frame at INFO; keep only its warnings.
     logging.getLogger("IgniteLiveAPI").setLevel(logging.WARNING)
     logging.captureWarnings(True)
-    qt = logging.getLogger("qt")
-    qInstallMessageHandler(lambda mode, _context, message: qt.log(QT_LEVELS.get(mode, logging.WARNING), message))
     crash = logging.getLogger("ignite")
     sys.excepthook = lambda kind, error, trace: crash.critical("Unexpected error", exc_info=(kind, error, trace))
     threading.excepthook = lambda args: crash.critical(

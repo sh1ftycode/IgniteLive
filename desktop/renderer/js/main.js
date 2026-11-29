@@ -10,6 +10,7 @@ import { syncBackground } from './background.js';
 import { initials } from './format.js';
 import { logo } from './logos.js';
 import { guideProgress } from './progress.js';
+import { handleSpeech, reportVoices } from './speech.js';
 
 const PAGES = [
   ['overview', 'Overview', 'overview'],
@@ -226,6 +227,10 @@ function paintShell(state) {
   shell.chatCount.textContent = fresh > 99 ? '99+' : String(fresh);
   if (current && current.key === 'chat' && state.chat.length) seenChat = state.chat[state.chat.length - 1].id;
   const { done, total } = guideProgress(state, ctx.checks);
+  // Once every step is done the guide goes away for good: remembered in settings, so it never comes back.
+  const setupDone = !!(state.settings && state.settings.setup_done);
+  if (done >= total && state.settings && !setupDone) saveSetting({ setup_done: true });
+  shell.guide.hidden = setupDone || done >= total;
   replace(shell.guide, h('b', null, 'Setup Guide'), h('div', { class: 'muted small' }, 'Complete your setup to get the most out of IgniteLive.'),
     h('div', { class: 'prog' }, h('i', { style: { width: `${(done / total) * 100}%` } })), h('div', { class: 'muted small', style: { textAlign: 'right' } }, `${done} / ${total}`),
     h('a', { class: 'btn primary', href: '#setup' }, 'View Guide'));
@@ -270,12 +275,14 @@ async function boot() {
   window.ignite.onEvents((batch) => {
     for (const message of batch) {
       if (message.t === 'navigate') go(message.d);
+      else if (message.t === 'speak') handleSpeech(message.d);
       else {
         store.apply(message);
         if (message.t === 'notice') toast(message.d.text, message.d.level === 'error' ? 'error' : 'ok'); // Results of things you just did.
       }
     }
   });
+  reportVoices();
   window.addEventListener('keydown', keys);
   window.addEventListener('hashchange', () => show(location.hash.slice(1) || 'overview'));
   document.addEventListener('click', (e) => {

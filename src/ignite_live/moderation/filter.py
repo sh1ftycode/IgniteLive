@@ -2,7 +2,7 @@
 
 TikTok, Twitch and YouTube chat are read-only here, so nothing is removed from the
 platforms themselves; this decides what reaches text to speech, the overlays,
-Discord, song requests, and rule texts. Pure logic, no Qt.
+Discord, song requests, and rule texts. Pure logic.
 
 Words match whole words, ignoring case and accents, and see through common dodges:
 ``b.a.d``, ``b a d``, ``b4d``, ``baaad``. A ``*`` matches the rest of a word (``bad*``).

@@ -1,4 +1,4 @@
-"""Goal bars (likes, coins, follows, shares, one gift): the data model and the tracker. Pure logic, no Qt.
+"""Goal bars (likes, coins, follows, shares, one gift): the data model and the tracker. Pure logic.
 
 Goals are stored in ``Settings.goals`` (synced, exported in profiles). Progress is
 not a setting: the controller saves ``GoalTracker.state()`` to a local file so a

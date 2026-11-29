@@ -1,108 +1,41 @@
 """The voice: a short queue of messages, skip, mute, and status, for three kinds of voices.
 
-- **Edge** and **TikTok** voices (``speech/voices.py``) are fetched online as MP3
-  in the background (the next message is fetched while one plays) and played
-  with Qt Multimedia.
-- **System** voices use Qt's text to speech: SAPI and WinRT on Windows, the
-  system voices on macOS, and speech-dispatcher on Linux.
+- **Edge** and **TikTok** voices (``speech/voices.py``) are fetched online as MP3 in the background (the next
+  message is fetched while one plays).
+- **System** voices are this computer's own voices, read by the browser engine of the Electron interface.
 
-OBS hears it like any other app (Desktop Audio, or an Application Audio Capture
-of Ignite). Lives on the GUI thread.
+Nothing is played here. Each message goes out as a ``send`` job (``{"id", "kind", ...}``). The interface plays it
+and answers with ``finished(id)`` when it ends. OBS hears the sound like any other app on this PC.
+Lives on the main thread.
 """
 
 from __future__ import annotations
 
+import base64
 import logging
-import sys
 from collections import deque
 from dataclasses import dataclass, replace
 from typing import Callable
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QTimer, QUrl, Signal
-
 from ignite_live.core.events import ConnectionState, StatusChange
+from ignite_live.core.signals import Signal, Timer
 from ignite_live.core.settings import Settings
 from ignite_live.speech.voices import PROVIDERS, TIKTOK_VOICES, VoiceError
 
 SOURCE = "tts"
-HIDDEN_ENGINES = {"mock"}  # Qt's test engine.
-LINUX_HINT = "Install speech-dispatcher and a voice (e.g. espeak-ng), then restart Ignite."
 PREFETCH = 2  # Online voices: how many queued messages are fetched ahead.
+WATCHDOG_MIN_S = 8  # A message the interface never reports as finished is given up on after this long.
+WATCHDOG_PER_CHAR_S = 0.12
 log = logging.getLogger("ignite")
 
-# fetch(settings, text, on_audio, on_error): get MP3 audio off the GUI thread; callbacks arrive on the GUI thread.
+# fetch(settings, text, on_audio, on_error): get MP3 audio off the main thread; callbacks arrive on the main thread.
 Fetch = Callable[[Settings, str, Callable[[bytes], None], Callable[[BaseException], None]], None]
-
-
-def available_engines() -> list[str]:
-    from PySide6.QtTextToSpeech import QTextToSpeech
-
-    return [name for name in QTextToSpeech.availableEngines() if name not in HIDDEN_ENGINES]
+# send(job): hand a job to the interface. The controller wires this to the bridge.
+Send = Callable[[dict], None]
 
 
 def provider_of(s: Settings) -> str:
     return s.tts_provider if s.tts_provider in PROVIDERS else "edge"
-
-
-class AudioPlayer(QObject):
-    """Plays one MP3 from memory at a time; ``finished`` fires when it ends, fails, or is stopped."""
-
-    finished = Signal()
-
-    def __init__(self) -> None:
-        super().__init__()
-        from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-
-        self._player = QMediaPlayer(self)
-        self._output = QAudioOutput(self)
-        self._player.setAudioOutput(self._output)
-        self._buffer: QBuffer | None = None
-        self._playing = False
-        self._player.playbackStateChanged.connect(self._state)
-        self._player.errorOccurred.connect(self._failed)
-
-    def play(self, audio: bytes) -> None:
-        # Qt keeps the device it picked at start-up. Follow the Windows default now, so a changed output
-        # (headphones, a virtual device for OBS) gets the voice instead of a device nobody listens to.
-        from PySide6.QtMultimedia import QMediaDevices
-
-        device = QMediaDevices.defaultAudioOutput()
-        if device.id() != self._output.device().id():
-            self._output.setDevice(device)
-            log.info("Voice output: %s", device.description())
-        buffer = QBuffer(self)
-        buffer.setData(QByteArray(audio))
-        buffer.open(QIODevice.OpenModeFlag.ReadOnly)
-        self._buffer = buffer
-        self._playing = True
-        self._player.setSourceDevice(buffer, QUrl("speech.mp3"))
-        self._player.play()
-
-    def stop(self) -> None:
-        self._player.stop()
-        self._done()
-
-    def set_volume(self, volume: float) -> None:
-        self._output.setVolume(volume)
-
-    def set_rate(self, rate: float) -> None:
-        self._player.setPlaybackRate(rate)
-
-    def _failed(self, error, text: str = "") -> None:
-        # A playback error ends the sound. It is logged so a silent voice has a reason in the log.
-        log.warning("Voice playback failed: %s %s", getattr(error, "name", error), text)
-        self._done()
-
-    def _state(self, state) -> None:
-        if getattr(state, "name", "") == "StoppedState":
-            self._done()
-
-    def _done(self) -> None:
-        if self._playing:
-            self._playing = False
-            # Not straight away: starting the next sound from inside QMediaPlayer's own state-change
-            # signal deadlocks its FFmpeg backend.
-            QTimer.singleShot(0, self.finished.emit)
 
 
 @dataclass(eq=False)
@@ -112,22 +45,12 @@ class Message:
     audio: bytes = b""
 
 
-class Speaker(QObject):
+class Speaker:
     status = Signal(object)  # StatusChange
 
-    def __init__(
-        self,
-        factory: Callable[[str], object] | None = None,
-        fetch: Fetch | None = None,
-        player_factory: Callable[[], object] | None = None,
-    ) -> None:
-        super().__init__()
-        self._factory = factory or self._qt_engine
+    def __init__(self, fetch: Fetch | None = None, send: Send | None = None) -> None:
         self._fetch = fetch
-        self._player_factory = player_factory or AudioPlayer
-        self._engine = None
-        self._engine_name: str | None = None
-        self._player = None
+        self._send = send or (lambda job: None)
         self._provider = "edge"
         self._settings = Settings()
         self._ready = False  # A voice is set up (for chat, or for a Preferences test).
@@ -135,14 +58,11 @@ class Speaker(QObject):
         self._queue: deque[Message] = deque()
         self._max_queue = 10
         self._muted = False
-        self._speaking = False
+        self._current: int | None = None  # The id of the job the interface is playing now.
+        self._next_id = 0
+        self._watchdog: Timer | None = None
         self._troubled = False  # The last online fetch failed; the next success clears the status.
-
-    @staticmethod
-    def _qt_engine(name: str):
-        from PySide6.QtTextToSpeech import QTextToSpeech
-
-        return QTextToSpeech(name) if name else QTextToSpeech()
+        self._system_voices: list[str] = []  # Reported by the interface (its speech engine's voice list).
 
     # Settings.
 
@@ -161,61 +81,25 @@ class Speaker(QObject):
         self._ready = self._configure_system(s) if provider == "system" else self._configure_online(s)
 
     def _configure_online(self, s: Settings) -> bool:
-        if self._player is None:
-            self._player = self._player_factory()
-            self._player.finished.connect(self._finished)
-        self._player.set_volume(max(0, min(100, s.tts_volume)) / 100)
         if self._provider == "tiktok":
-            # TikTok's voices have no speed setting: play them faster or slower instead.
-            self._player.set_rate(1 + max(-100, min(100, s.tts_rate)) / 200)
             voice = TIKTOK_VOICES.get(s.tts_tiktok_voice, s.tts_tiktok_voice)
             self._status(ConnectionState.CONNECTED, f"Ready (TikTok: {voice})")
         else:
-            self._player.set_rate(1.0)  # Edge applies speed and pitch itself.
             self._status(ConnectionState.CONNECTED, f"Ready (Edge: {s.tts_edge_voice})")
         return True
 
     def _configure_system(self, s: Settings) -> bool:
-        engine = self._ensure(s.tts_engine)
-        if engine is None:
-            return False
-        voice = next((v for v in engine.availableVoices() if v.name() == s.tts_voice), None)
-        if voice is not None:
-            engine.setVoice(voice)
-        engine.setRate(max(-100, min(100, s.tts_rate)) / 100)
-        engine.setPitch(max(-100, min(100, s.tts_pitch)) / 100)
-        engine.setVolume(max(0, min(100, s.tts_volume)) / 100)
-        current = engine.voice().name() if hasattr(engine, "voice") else ""
-        self._status(ConnectionState.CONNECTED, f"Ready ({current})" if current else "Ready")
+        current = s.tts_voice or "default voice"
+        self._status(ConnectionState.CONNECTED, f"Ready ({current})")
         return True
 
-    def _ensure(self, name: str):
-        if self._engine is not None and self._engine_name == name:
-            return self._engine
-        if self._engine is not None:
-            self._engine.stop()
-            self._engine.deleteLater()
-        self._engine, self._engine_name = None, name
-        try:
-            engine = self._factory(name)
-        except Exception as error:  # A broken OS speech plugin mustn't take the app down.
-            self._failed(str(error))
-            return None
-        if engine.state().name == "Error" or (not engine.availableVoices() and sys.platform.startswith("linux")):
-            self._failed(engine.errorString() if hasattr(engine, "errorString") else "")
-            return None
-        engine.stateChanged.connect(self._state_changed)
-        self._engine = engine
-        return engine
-
-    def _failed(self, detail: str) -> None:
-        hint = LINUX_HINT if sys.platform.startswith("linux") else "No speech engine is available."
-        self._status(ConnectionState.ERROR, f"{detail}. {hint}" if detail else hint)
+    def set_system_voices(self, names: list[str]) -> None:
+        """The interface's voice list (what its speech engine reports). Kept for Preferences."""
+        self._system_voices = [str(name) for name in names if str(name).strip()][:200]
 
     def voices(self, engine_name: str) -> list[str]:
-        """This computer's voices for one engine (Preferences, system voices)."""
-        engine = self._ensure(engine_name)
-        return [voice.name() for voice in engine.availableVoices()] if engine is not None else []
+        """This computer's voices (Preferences, system voices). The interface reports them."""
+        return list(self._system_voices)
 
     # Speaking.
 
@@ -242,6 +126,7 @@ class Speaker(QObject):
 
     def skip(self) -> None:
         self._stop_current()
+        self._pump()
 
     def clear(self) -> None:
         self._queue.clear()
@@ -256,12 +141,23 @@ class Speaker(QObject):
         if muted:
             self.clear()
 
+    def finished(self, job_id: int) -> None:
+        """The interface says job ``job_id`` has ended (or failed). Old or unknown ids are ignored."""
+        if job_id != self._current:
+            return
+        self._job_over()
+        self._pump()
+
+    def _job_over(self) -> None:
+        self._current = None
+        if self._watchdog is not None:
+            self._watchdog.stop()
+            self._watchdog = None
+
     def _stop_current(self) -> None:
-        if self._provider == "system":
-            if self._engine is not None:
-                self._engine.stop()
-        elif self._player is not None:
-            self._player.stop()
+        if self._current is not None:
+            self._send({"op": "stop", "id": self._current})
+            self._job_over()
 
     def _pump(self) -> None:
         if not self._ready:
@@ -271,21 +167,53 @@ class Speaker(QObject):
             for message in list(self._queue)[:PREFETCH]:
                 if message.state == "waiting":
                     self._load(message)
-        while not self._speaking and self._queue:
+        while self._current is None and self._queue:
             head = self._queue[0]
             if not online:
                 self._queue.popleft()
-                self._speaking = True
-                self._engine.say(head.text)
+                self._start({"kind": "system", "text": head.text, "voice": self._settings.tts_voice,
+                             "rate": max(-100, min(100, self._settings.tts_rate)) / 100,
+                             "pitch": max(-100, min(100, self._settings.tts_pitch)) / 100,
+                             "volume": max(0, min(100, self._settings.tts_volume)) / 100}, head.text)
             elif head.state == "failed":
                 self._queue.popleft()
                 continue
             elif head.state == "ready":
                 self._queue.popleft()
-                self._speaking = True
                 log.info("Speaking %d characters (%d bytes of audio)", len(head.text), len(head.audio))
-                self._player.play(head.audio)
+                self._start({"kind": "audio", "audio": base64.b64encode(head.audio).decode("ascii"),
+                             "volume": max(0, min(100, self._settings.tts_volume)) / 100,
+                             "rate": self._playback_rate()}, head.text)
             break
+
+    def _playback_rate(self) -> float:
+        if self._provider == "tiktok":
+            # TikTok's voices have no speed setting: play them faster or slower instead.
+            return 1 + max(-100, min(100, self._settings.tts_rate)) / 200
+        return 1.0  # Edge applies speed and pitch itself.
+
+    def _start(self, job: dict, text: str) -> None:
+        self._next_id += 1
+        self._current = self._next_id
+        self._send({"id": self._current, **job})
+        self._arm_watchdog(text)
+
+    def _arm_watchdog(self, text: str) -> None:
+        if self._watchdog is not None:
+            self._watchdog.stop()
+        seconds = max(WATCHDOG_MIN_S, len(text) * WATCHDOG_PER_CHAR_S)
+        self._watchdog = Timer(interval=int(seconds * 1000), repeat=False)
+        job_id = self._current
+        self._watchdog.timeout.connect(lambda: self._timed_out(job_id))
+        self._watchdog.start()
+
+    def _timed_out(self, job_id: int | None) -> None:
+        if job_id is None or job_id != self._current:
+            return
+        log.warning("A voice message never reported that it ended; moving on")
+        self._send({"op": "stop", "id": job_id})
+        self._job_over()
+        self._pump()
 
     def _load(self, message: Message) -> None:
         if self._fetch is None:
@@ -309,20 +237,6 @@ class Speaker(QObject):
             self._pump()
 
         self._fetch(self._settings, message.text, loaded, failed)
-
-    def _finished(self) -> None:
-        self._speaking = False
-        self._pump()
-
-    def _state_changed(self, state) -> None:
-        name = getattr(state, "name", str(state))
-        if name in ("Ready", "Error"):
-            self._speaking = False
-            if name == "Error":
-                self._failed(self._engine.errorString() if self._engine is not None else "")
-            self._pump()
-        elif name in ("Speaking", "Synthesizing"):
-            self._speaking = True
 
     def _status(self, state: ConnectionState, detail: str) -> None:
         self.status.emit(StatusChange(SOURCE, state, detail))

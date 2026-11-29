@@ -1,8 +1,8 @@
-"""One background asyncio loop for all network work, bridged to the Qt thread.
+"""One background asyncio loop for all network work, bridged to the main thread.
 
 Long-lived connections (chat, OBS, the overlay server) live on the loop.
 Blocking calls (Streamlabs, backend, keychain) run via ``asyncio.to_thread``.
-Results come back to the GUI thread through a queued Qt signal.
+Results come back to the main thread through ``signals.main``.
 """
 
 from __future__ import annotations
@@ -12,15 +12,11 @@ import concurrent.futures
 import threading
 from typing import Any, Awaitable, Callable
 
-from PySide6.QtCore import QObject, Qt, Signal
+from ignite_live.core.signals import main
 
 
-class Runtime(QObject):
-    _invoke = Signal(object)
-
+class Runtime:
     def __init__(self) -> None:
-        super().__init__()
-        self._invoke.connect(lambda fn: fn(), Qt.ConnectionType.QueuedConnection)
         self.loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._serve, name="ignite-async", daemon=True)
         self._thread.start()
@@ -30,8 +26,8 @@ class Runtime(QObject):
         self.loop.run_forever()
 
     def to_ui(self, fn: Callable, *args: Any) -> None:
-        """Run ``fn(*args)`` on the GUI thread. Safe to call from any thread."""
-        self._invoke.emit(lambda: fn(*args))
+        """Run ``fn(*args)`` on the main thread. Safe to call from any thread."""
+        main.post(lambda: fn(*args))
 
     def submit(
         self,

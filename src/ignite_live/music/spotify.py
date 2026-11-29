@@ -125,7 +125,7 @@ def parse_embed_page(html: str, playlist_id: str) -> Playlist:
 
 
 def fetch_public_playlist(link: str, transport: Transport = urllib_transport) -> Playlist:
-    """Blocking: run it off the GUI thread."""
+    """Blocking: run it off the main thread."""
     playlist_id = playlist_id_from(link)
     if playlist_id is None:
         raise SpotifyError("Paste a public Spotify, YouTube or YouTube Music playlist link.")

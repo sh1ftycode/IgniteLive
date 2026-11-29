@@ -1,4 +1,4 @@
-"""Event → action rules: the data model and its validation. Pure logic, no Qt.
+"""Event → action rules: the data model and its validation. Pure logic.
 
 Rules are stored in ``Settings.action_rules`` as plain JSON dicts (so they sync and
 export like every other setting). ``parse_rules`` turns them into frozen ``Rule``

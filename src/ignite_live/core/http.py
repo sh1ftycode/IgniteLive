@@ -1,7 +1,7 @@
 """Minimal blocking HTTP transport shared by the provider adapters.
 
 Adapters take a ``Transport`` so tests can replace the network entirely.
-Run blocking calls on a worker thread (Qt) or ``asyncio.to_thread`` (asyncio).
+Run blocking calls on a worker thread or ``asyncio.to_thread`` (asyncio).
 """
 
 from __future__ import annotations

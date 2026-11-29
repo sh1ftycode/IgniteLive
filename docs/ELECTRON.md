@@ -5,11 +5,10 @@ This page is the design record: what runs where, what was reused, what is not do
 
 ## Status
 
-The Electron interface runs end to end: it starts the core, shows live state, controls OBS, connects chats, makes stream
-keys, serves and previews overlays, and packages for Windows (built and launched here), macOS and Linux (configured,
-built only by CI, not yet run). **The PyQt interface is still in the repository and is still what the released
-installers ship**, on purpose: several PyQt pages have no Electron page yet (below), and the in-app updater, installers
-and Flatpak all still belong to the PyQt build. PyQt is removed when those are replaced, not before.
+The Electron interface is the only interface. From 2.0.0 the PyQt interface is removed: the core no longer uses Qt
+(signals and timers live in `core/signals.py`, and the main thread is the host's loop in `bridge/host.py`). Text to
+speech plays in the Electron window (`desktop/renderer/js/speech.js`): the core sends each message as a `speak` event
+and the window answers `speech_done`. Updates come from `electron-updater` (`desktop/main/updater.js`).
 
 ## Architecture
 
@@ -77,7 +76,7 @@ Electron main  ──spawn──▶  ignite-host (Python, no window)  ◀── 
 | `core/logsetup.py` | Moved out of `app.py` so both entry points log the same way |
 | `integrations/backend.py` | Password sign-in added; user-facing messages no longer say "server" |
 | `web/` (account backend) | `POST /v1/auth/register`, `POST /v1/auth/login` (rate limited, hashed, tested). **Not deployed.** |
-| PyQt pages, `ui/`, splash, single-instance (reused by the host) | Kept until Electron has an equivalent (see below) |
+| PyQt pages, `ui/`, splash, single-instance, PyQt updater | Removed in 2.0.0 (Electron has each one) |
 | `server_health.py` display | Obsolete in the new interface (kept running inside the core) |
 
 ## What the interface covers
@@ -101,10 +100,8 @@ Electron main  ──spawn──▶  ignite-host (Python, no window)  ◀── 
 
 ## Still only in the PyQt interface
 
-Nothing from the feature list above. Every page, and the chat pop-out window, dashboard background pictures, and the
-overlay accent/font/custom-CSS overrides, now have an Electron equivalent. **No updater:** Electron builds have no
-self-update yet (`electron-updater` needs a publish target decision); the PyQt updater is unaffected. Subscriptions:
-none exist.
+Nothing. Every PyQt page has an Electron page. The PyQt interface, its installers, its Flatpak build and its updater
+are removed in 2.0.0. Flatpak is not rebuilt yet: it needs its own Electron manifest.
 
 ## The chat pop-out
 

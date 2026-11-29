@@ -54,9 +54,7 @@ jobs:
       # tests/ is kept private; this runs only in a copy of the repo that has it.
       - name: Core tests
         if: hashFiles('tests/**/*.py') != ''
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: python -m unittest tests.test_bridge
+        run: python -m unittest discover -s tests -t .
 
       # The main Ignite server's address comes from a repository secret, so it isn't in the source on GitHub.
       - name: Main server

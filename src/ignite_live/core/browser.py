@@ -73,7 +73,7 @@ def open_url(url: str, timeout: float = 10) -> bool:
 
 
 def restore_host_library_path() -> None:
-    """Give every program Ignite starts (Qt's link opener, xdg-open, OBS…) the session's LD_LIBRARY_PATH.
+    """Give every program Ignite starts (xdg-open, OBS…) the session's LD_LIBRARY_PATH.
 
     Safe for Ignite itself: the dynamic loader read the variable at process start and ignores later changes.
     """

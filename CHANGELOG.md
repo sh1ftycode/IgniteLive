@@ -5,6 +5,25 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 2.0.0
+
+Ignite 2.0.0 is the new Ignite: the Electron app is the only interface, and the PyQt code is gone.
+
+### New
+
+- **Setup guide goes away for good.** Once every step is done, the guide in the sidebar disappears and stays gone.
+  Skipping the guide also hides it.
+- **Music player fits the Music page.** The in-app player fills the width of its box on the Music page.
+
+### Changed
+
+- **The PyQt interface is removed.** The core no longer uses Qt. Signals and timers are plain Python (`core/signals.py`),
+  the host runs its own main loop (`bridge/host.py`), and text to speech plays in the Ignite window.
+- **Text to speech uses the computer's voices in the Ignite window.** Edge and TikTok voices play the same way.
+- **Packaging.** The PyQt installer, Inno Setup script and PyInstaller app spec are removed. Ignite Desktop is built by
+  `packaging/build_desktop.py`. Flatpak is not built for this release.
+- **Core tests run in CI** (`.github/workflows/desktop.yml`).
+
 ## 1.9.6
 
 Ignite is now the Electron app only. The PyQt app is no longer built or released.

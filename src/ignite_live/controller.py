@@ -1,6 +1,6 @@
 """Application controller: owns every integration, the settings, and the runtime.
 
-The UI calls methods here and listens to the Qt signals; it never touches an
+The UI calls methods here and listens to the signals; it never touches an
 integration directly. Network work runs on the runtime's asyncio thread, and
 every failure surfaces as a ``notice`` instead of a modal dialog.
 """
@@ -21,7 +21,7 @@ from dataclasses import asdict, fields, replace
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QObject, QTimer, Signal
+from ignite_live.core.signals import Signal, Timer
 
 from ignite_live.actions.engine import ActionEngine, Fired
 from ignite_live.actions.goals import GoalReached, GoalTracker, parse_goals
@@ -264,7 +264,7 @@ def overlay_style_of(s: Settings) -> dict:
     return {"accent": s.overlay_accent, "accent2": s.overlay_accent_2, "font": s.overlay_font, "css": s.overlay_css}
 
 
-class Controller(QObject):
+class Controller:
     status_changed = Signal(object)  # StatusChange
     chat_event = Signal(object)  # ChatEvent
     chats_cleared = Signal()  # Clear All Chats: every chat panel empties.
@@ -288,20 +288,20 @@ class Controller(QObject):
     settings_changed = Signal(object)  # Settings
     busy_changed = Signal(str, bool)  # action name, busy
     studio_changed = Signal(object)  # integrations.obs_studio.Studio
-    tts_skip_requested = Signal()  # From a moderator's !skiptts on the loop thread; handled on the GUI thread.
+    tts_skip_requested = Signal()  # From a moderator's !skiptts on the loop thread; handled on the main thread.
     goals_changed = Signal(list)  # GoalTracker.snapshot()
     stream_report_ready = Signal(object)  # Path of the finished stream's report
     game_changed = Signal(object)  # GameManager.snapshot(), or None when no game runs
     panic_changed = Signal(bool)  # Panic mode on or off
     panic_requested = Signal()  # A moderator's !panic, from the loop thread
     tts_mute_changed = Signal(bool)
-    action_speech = Signal(str)  # A text-to-speech action, from the loop thread to the speaker on the GUI thread.
+    action_speech = Signal(str)  # A text-to-speech action, from the loop thread to the speaker on the main thread.
+    speech_out = Signal(object)  # A voice message for the interface to play (speech/speaker.py), {"id", "kind", ...}.
     audience_changed = Signal(object)  # Audience.snapshot(): who's here, as far as the platforms say
     stats_changed = Signal(object)  # Audience.stats_snapshot(): viewers, followers and likes per platform
     playback_changed = Signal(object)  # playback_state(): paused, position, duration…
 
     def __init__(self, runtime: Runtime, settings_path: Path | None = None) -> None:
-        super().__init__()
         self.runtime = runtime
         self.listeners: list[Callable[[str, object], None]] = []
         self.settings_path = settings_path or settings_store.default_path()
@@ -322,7 +322,7 @@ class Controller(QObject):
         # Who is live right now. TikTok and YouTube chat only exist during a stream, so connected = live;
         # Twitch chat is open even offline, so its client reports LiveStatus separately.
         self.live: dict[str, bool] = dict.fromkeys(PLATFORMS, False)
-        # Who's here and each platform's numbers (live/audience.py). Changed on the loop thread only; the GUI
+        # Who's here and each platform's numbers (live/audience.py). Changed on the loop thread only; the main thread
         # reads the snapshots, which are replaced (never edited) when something changes.
         self.audience = Audience()
         self.audience_snapshot: list[dict] = []
@@ -445,7 +445,7 @@ class Controller(QObject):
         self.overlay.on_player_changed = lambda _open: self._playback_changed()
         # "Seasonal" overlays move on to the next season or holiday when the date gets there.
         self._overlay_season = seasons.resolve(self.settings.overlay_theme)
-        self._season_timer = QTimer(self, interval=30 * 60 * 1000)
+        self._season_timer = Timer(interval=30 * 60 * 1000)
         self._season_timer.timeout.connect(self._overlay_season_tick)
         self._season_timer.start()
         self.music.on_other_command = self._other_command
@@ -453,7 +453,7 @@ class Controller(QObject):
         self.music.on_refused = self._song_refused
         self.music.refund = self._refund
 
-        # Text to speech runs on the GUI thread: chat events reach it through the chat_event signal.
+        # Text to speech runs on the main thread: chat events reach it through the chat_event signal.
         self.tts_rules = TtsRules(self.settings)
         self.speaker = None  # Speaker, created when text to speech is first turned on.
         self.tts_muted = False  # Text to speech muted (the button, panic, or the API).
@@ -580,7 +580,7 @@ class Controller(QObject):
             self.recorder.finish(time.time())
             self._save_report()
 
-    # Status plumbing (callable from any thread; Qt queues cross-thread signals).
+    # Status plumbing (callable from any thread; signals queue cross-thread calls to the main thread).
 
     def _status(self, source: str, state: ConnectionState, detail: str = "") -> None:
         change = StatusChange(source, state, detail)
@@ -597,7 +597,7 @@ class Controller(QObject):
         self.notice.emit("error", friendly(error))
 
     def _run(self, name: str, fn, *args, on_success=None) -> None:
-        """Run a blocking call off the GUI thread, flagging ``name`` busy meanwhile."""
+        """Run a blocking call off the main thread, flagging ``name`` busy meanwhile."""
         self.busy_changed.emit(name, True)
 
         def succeeded(result) -> None:
@@ -744,7 +744,7 @@ class Controller(QObject):
             self._audience_changed()
 
     def _audience_changed(self) -> None:
-        """Hand the GUI fresh snapshots, at most every AUDIENCE_PUSH_SECONDS (joins and likes come in bursts)."""
+        """Hand the UI fresh snapshots, at most every AUDIENCE_PUSH_SECONDS (joins and likes come in bursts)."""
         if self._audience_pending:
             return
         self._audience_pending = True
@@ -1017,7 +1017,7 @@ class Controller(QObject):
 
     def test_minecraft(self, on_done: Callable[[str, bool], None], url: str = "", key: str = "") -> None:
         """Preferences → Minecraft → Test Connection, with what's typed there (else what's saved):
-        ``on_done(message, ok)`` on the GUI thread."""
+        ``on_done(message, ok)`` on the main thread."""
 
         async def check() -> str:
             if url or key:
@@ -1100,7 +1100,7 @@ class Controller(QObject):
     # Simulated events and tests.
 
     def simulate(self, *events: ChatEvent) -> None:
-        """Run fake events through the app as if they came from chat (callable from the GUI)."""
+        """Run fake events through the app as if they came from chat (callable from the main thread)."""
 
         def run() -> None:
             self.simulating = True
@@ -1380,7 +1380,7 @@ class Controller(QObject):
         self.runtime.blocking(detect, on_success=on_done, on_error=self._error)
 
     def read_tuning(self, on_done, on_error=None) -> None:
-        """What OBS has now (ObsTuning), on the GUI thread."""
+        """What OBS has now (ObsTuning), on the main thread."""
         self.runtime.submit(self._read_tuning(), on_done, on_error or self._error)
 
     async def _read_tuning(self):
@@ -1461,7 +1461,7 @@ class Controller(QObject):
                                     "platform": user.platform})
 
     def block_viewer(self, entry: str, blocked: bool = True) -> None:
-        """Block or unblock a viewer ("platform:id", or a name for any platform). GUI thread."""
+        """Block or unblock a viewer ("platform:id", or a name for any platform). main thread."""
         entry = entry.strip().lstrip("@")
         current = [e for e in self.settings.blocked_users if e.lower() != entry.lower()]
         if blocked and entry:
@@ -1497,7 +1497,7 @@ class Controller(QObject):
         return self.panic_state is not None
 
     def panic(self) -> None:
-        """The panic button (GUI thread): quiet everything at once. resume() undoes exactly what this did."""
+        """The panic button (main thread): quiet everything at once. resume() undoes exactly what this did."""
         if self.panic_state is not None:
             return
         s = self.settings
@@ -1569,7 +1569,7 @@ class Controller(QObject):
         except ObsError as error:
             self.notice.emit("error", f"Resume: {error}")
 
-    # Viewer games (loop thread; start and stop are callable from the GUI).
+    # Viewer games (loop thread; start and stop are callable from the main thread).
 
     def start_game(self, kind: str, seconds: int | None = None) -> None:
         self.runtime.loop.call_soon_threadsafe(self._start_game, kind, seconds)
@@ -1681,7 +1681,7 @@ class Controller(QObject):
     # Pre-stream checklist.
 
     def run_checklist(self, on_done) -> None:
-        """Gather what the checklist needs (on the loop) and call ``on_done(checks)`` on the GUI thread."""
+        """Gather what the checklist needs (on the loop) and call ``on_done(checks)`` on the main thread."""
         self.runtime.submit(self._preflight(), on_done, self._error)
 
     async def _preflight(self) -> list[checklist.Check]:
@@ -1815,7 +1815,7 @@ class Controller(QObject):
 
         self.runtime.loop.call_soon_threadsafe(reset)
 
-    # Profiles (GUI thread; small local files).
+    # Profiles (main thread; small local files).
 
     def export_profile(self, path: Path, name: str) -> None:
         data = profiles.build(self.settings, self.sounds_dir, name, time.strftime("%Y-%m-%d %H:%M"))
@@ -1845,7 +1845,7 @@ class Controller(QObject):
         extra = f" Kept your own copy of {len(kept)} sound{'s' if len(kept) != 1 else ''}." if kept else ""
         self.notice.emit("info", f"Imported “{profile.name}”.{extra}")
 
-    # Text to speech (GUI thread).
+    # Text to speech (main thread).
 
     def _speak_action(self, text: str) -> None:
         if self.speaker is None or not self.settings.tts_enabled:
@@ -1866,14 +1866,14 @@ class Controller(QObject):
 
     def _ensure_speaker(self):
         if self.speaker is None:
-            from ignite_live.speech.speaker import Speaker  # Loads the OS speech plugin: only when needed.
+            from ignite_live.speech.speaker import Speaker
 
-            self.speaker = Speaker(fetch=self._fetch_speech)
+            self.speaker = Speaker(fetch=self._fetch_speech, send=self.speech_out.emit)
             self.speaker.status.connect(lambda change: self._status(change.source, change.state, change.detail))
         return self.speaker
 
     def _fetch_speech(self, s: Settings, text: str, on_audio, on_error) -> None:
-        """Online voices (Edge, TikTok): fetch MP3 audio on the event loop; callbacks run on the GUI thread."""
+        """Online voices (Edge, TikTok): fetch MP3 audio on the event loop; callbacks run on the main thread."""
         from ignite_live.speech import voices
         from ignite_live.speech.speaker import provider_of
 
@@ -1920,6 +1920,15 @@ class Controller(QObject):
     def tts_voices(self, engine: str) -> list[str]:
         return self._ensure_speaker().voices(engine)
 
+    def speech_finished(self, job_id: int) -> None:
+        """The interface has played voice message ``job_id`` to its end."""
+        if self.speaker is not None:
+            self.speaker.finished(job_id)
+
+    def set_system_voices(self, names: list[str]) -> None:
+        """The interface's speech engine voices, for Preferences."""
+        self._ensure_speaker().set_system_voices(names)
+
     def skip_tts(self) -> None:
         if self.speaker is not None:
             self.speaker.skip()
@@ -1936,7 +1945,7 @@ class Controller(QObject):
     # TikTok, as the streamer (the server's website signs their account in through Euler Stream).
 
     def refresh_tiktok_account(self) -> None:
-        """Ask the server whether TikTok is signed in on its website (tiktok_account_changed). GUI thread."""
+        """Ask the server whether TikTok is signed in on its website (tiktok_account_changed). main thread."""
         token = keychain.load(keychain.BACKEND_TOKEN)
         if not (self.settings.backend_url and token):
             self.tiktok_account_changed.emit({"available": False, "connected": False, "server": False})
@@ -1954,7 +1963,7 @@ class Controller(QObject):
         return self._tiktok_ids.get(key.lower(), "")
 
     def tiktok_moderate(self, key: str, action: str, duration: int = 300) -> None:
-        """Make a TikTok viewer a moderator (or not), mute or unmute them, or kick them out. GUI thread."""
+        """Make a TikTok viewer a moderator (or not), mute or unmute them, or kick them out. main thread."""
         user_id, token = self.tiktok_user_id(key), keychain.load(keychain.BACKEND_TOKEN)
         if not user_id:
             self.notice.emit("error", "Ignite only knows TikTok viewers who've chatted, liked, gifted or joined "
@@ -1974,7 +1983,7 @@ class Controller(QObject):
 
     def send_tiktok_chat(self, text: str) -> bool:
         """Say ``text`` in your TikTok LIVE's chat, as you (TikTok signed in in your Ignite account).
-        GUI thread. False, with a notice, when that isn't set up."""
+        main thread. False, with a notice, when that isn't set up."""
         text = " ".join(text.split())[:150]
         token = keychain.load(keychain.BACKEND_TOKEN)
         if not text:
@@ -2343,7 +2352,7 @@ class Controller(QObject):
             await client.set_scene(name)
 
     def _obs_action(self, make, done: str = "") -> None:
-        """Run ``make(client)`` against OBS from the GUI; errors become notices."""
+        """Run ``make(client)`` against OBS from the main thread; errors become notices."""
 
         async def run():
             await make(self._require_obs())
@@ -2394,7 +2403,7 @@ class Controller(QObject):
 
     def grab_preview(self, on_image: Callable[[bytes], None], width: int = 640, source: str = "") -> None:
         """A frame of OBS's program scene (or ``source``, e.g. the vertical canvas's scene) for the stream
-        preview: ``on_image`` gets JPEG bytes, on the GUI thread. Quietly does nothing while OBS isn't
+        preview: ``on_image`` gets JPEG bytes, on the main thread. Quietly does nothing while OBS isn't
         connected: the preview shows its own empty state."""
         if self._obs is None or not self.studio.connected:
             return
@@ -2433,7 +2442,7 @@ class Controller(QObject):
                 if self._current_overlay_url(url)}
 
     def overlays_in_obs(self, on_pages) -> None:
-        """For the Add Overlays dialog: ``on_pages(set of pages)`` on the GUI thread (empty if OBS isn't connected)."""
+        """For the Add Overlays dialog: ``on_pages(set of pages)`` on the main thread (empty if OBS isn't connected)."""
 
         async def find() -> set[str]:
             return await self._overlays_in_obs(self._obs) if self._obs is not None else set()

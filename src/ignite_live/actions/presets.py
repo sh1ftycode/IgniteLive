@@ -1,6 +1,6 @@
 """Rule presets the Alerts page adds (Auto-Clip, TT Interactive), and the merge rules they share with the rules file.
 
-Core code, not Qt: the windowless host (bridge) adds them for the Electron interface too.
+Core code: the windowless host (bridge) adds them for the Electron interface too.
 """
 
 from __future__ import annotations

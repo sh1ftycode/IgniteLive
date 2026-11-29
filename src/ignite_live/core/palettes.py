@@ -1,6 +1,6 @@
 """Ignite's colour palettes: Dark, Light, the seasons and the holidays.
 
-Plain data, no Qt, so the desktop app (ui/theme.py) and the web dashboard use
+Plain data, so the desktop app (ui/theme.py) and the web dashboard use
 exactly the same colours. Change a colour here and both follow.
 """
 

@@ -4,7 +4,7 @@ A theme is five colours (background, panels, accent, second accent, text), a cor
 font. The 21 built-in ones are read from the overlay stylesheet, so the overlays and the app can never disagree about
 what "Synthwave Sunset" looks like. Your own themes are saved as plain data in the settings.
 
-Plain data and arithmetic, no Qt: ``palette_for`` turns a theme into the full ``Palette`` the desktop app (and the web
+Plain data and arithmetic: ``palette_for`` turns a theme into the full ``Palette`` the desktop app (and the web
 dashboard) draw with, and ``overlay_css`` into the lines that make the overlays match.
 """
 

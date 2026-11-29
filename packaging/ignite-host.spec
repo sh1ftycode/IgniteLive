@@ -1,6 +1,5 @@
 # PyInstaller spec for Ignite's core without a window: what the Electron interface starts (see bridge/host.py).
 # Built by packaging/build_desktop.py; the result (dist/ignite-host) is copied into the Electron app as "backend".
-# No QtWidgets, QtWebEngine or QtGui interface code: only what the core uses, so it is a fraction of the old app's size.
 import re
 from pathlib import Path
 
@@ -31,9 +30,7 @@ a = Analysis(
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=[
-        "tkinter", "ignite_live.server", "ignite_live.app", "ignite_live.cli",
-        "PySide6.QtWidgets", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQml", "PySide6.QtQuick",
-        "PySide6.Qt3DCore", "PySide6.QtPdf",
+        "tkinter", "ignite_live.server", "ignite_live.cli",
     ],
     noarchive=False,
     module_collection_mode={"edge_tts": "py"},  # LGPL: shipped as plain files people can replace.

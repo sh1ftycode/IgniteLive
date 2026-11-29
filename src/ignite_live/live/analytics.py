@@ -1,4 +1,4 @@
-"""Post-stream analytics: what happened each minute of a stream, and the report built from it. Pure logic, no Qt.
+"""Post-stream analytics: what happened each minute of a stream, and the report built from it. Pure logic.
 
 ``StreamRecorder`` counts on the loop thread while OBS streams. It keeps per-minute
 totals, not raw chat, so a 3-hour stream is about 15 KB. Files live in
