@@ -37,6 +37,28 @@ html.app .wrap { display: block; height: 100%; padding: 0; }
 html.app .card.np { display: block; height: 100%; }
 html.app .art, html.app .card.idle .art { display: block; width: 100% !important; height: 100%; aspect-ratio: auto; min-height: 0; border-radius: 0; }
 html.app .body { display: none; }
+/* Looks chosen in the link: &style=pill (a capsule with the cover inside) or &style=neon (a glowing outline in the
+   cover's colours). &bar=slim or &bar=large sets the size. The default card is unchanged. */
+html[data-style] .wrap { display: flex; align-items: center; justify-content: flex-start; height: 100%; padding: var(--gap); }
+html[data-style] .card.np { width: auto; max-width: 100%; display: flex; align-items: center; gap: 0.7em; position: relative;
+  overflow: hidden; padding: 0.45em 1.1em 0.45em 0.45em; height: 3.8em; background: rgba(10, 8, 22, 0.9); }
+html[data-style] .art { width: 3.1em !important; height: 3.1em !important; aspect-ratio: 1 / 1; min-height: 0; flex: none;
+  border-radius: 50%; display: block; }
+html[data-style] .card.idle .art { display: block; }
+html[data-style] .body { min-width: 0; }
+html[data-style] .title { font-size: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-style] .eyebrow, html[data-style] .times, html[data-style] .next { display: none; }
+html[data-style] .bar { height: 3px; }
+html[data-style] .body .bar { margin-top: 0.3em; }
+html[data-style="pill"] .card.np { border-radius: 999px; }
+html[data-style="neon"] .card.np { border-radius: 14px; border: 2px solid var(--accent, #a78bfa);
+  box-shadow: 0 0 18px var(--accent, #a78bfa), inset 0 0 14px color-mix(in srgb, var(--accent, #a78bfa) 35%, transparent); }
+html[data-style="neon"] .art { border-radius: 10px; }
+html[data-style][data-bar="large"] .card.np { height: 6.6em; padding: 0.7em 1.4em 0.7em 0.7em; gap: 1em; }
+html[data-style][data-bar="large"] .art { width: 5.2em !important; height: 5.2em !important; }
+html[data-style][data-bar="large"] .title { font-size: 1.6em; }
+html[data-style][data-bar="large"] .meta { font-size: 0.95em; }
+html[data-style][data-bar="large"] .body .bar { margin-top: 0.6em; height: 4px; }
 </style>
 </head>
 <body>
@@ -58,6 +80,11 @@ html.app .body { display: none; }
 </section></div>
 <script>
 if (new URLSearchParams(location.search).get("host") === "app") document.documentElement.classList.add("app");
+{
+  const look = new URLSearchParams(location.search);
+  if (look.get("style") === "pill" || look.get("style") === "neon") document.documentElement.dataset.style = look.get("style");
+  if (look.get("bar") === "slim" || look.get("bar") === "large") document.documentElement.dataset.bar = look.get("bar");
+}
 /*{{COMMON}}*/
 const $ = (id) => document.getElementById(id);
 // "audio": this copy plays the music. Ignite picks one open Now Playing overlay for that, so a

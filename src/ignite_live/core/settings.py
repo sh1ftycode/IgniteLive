@@ -229,6 +229,7 @@ class Settings:
     # The dashboard background (ui/background.py), on this PC only: "" none, "preset:<name>", or "file:<name>" in the
     # backgrounds folder. Hue 0..359, blur 0..24, dim 0..90; the mode is how much of it shows: full, subtle or off.
     bg_source: str = ""
+    bg_library: list[str] = field(default_factory=list)  # Every picture you uploaded, by file name, newest last.
     bg_hue: int = 0
     bg_blur: int = 0
     bg_dim: int = 30

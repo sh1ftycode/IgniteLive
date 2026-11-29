@@ -329,6 +329,10 @@ function openPopout() {
       spellcheck: false,
     },
   });
+  // Topmost at the highest level, so it stays above windowed (borderless) fullscreen games and other apps.
+  // Exclusive fullscreen takes over the screen from every window, so nothing can be drawn over it.
+  popout.setAlwaysOnTop(true, 'screen-saver');
+  popout.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   popout.once('ready-to-show', () => popout.show());
   popout.loadFile(path.join(RENDERER, 'popout.html'));
   popout.webContents.on('will-navigate', (event, url) => {
@@ -580,7 +584,7 @@ function pictures() {
   protocol.handle('ignite-image', async (request) => {
     try {
       const url = new URL(request.url);
-      if (url.hostname === 'bg') return await core().request('GET', '/bg-file'); // The dashboard background picture.
+      if (url.hostname === 'bg') return await core().request('GET', `/bg-file${url.search}`); // A dashboard background picture (?name= picks one of yours).
       const remote = url.searchParams.get('url') || '';
       const kind = url.searchParams.get('kind') || '';
       return await core().request('GET', `/image?url=${encodeURIComponent(remote)}${kind ? `&kind=${kind}` : ''}`);

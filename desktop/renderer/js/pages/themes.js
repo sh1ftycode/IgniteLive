@@ -101,14 +101,21 @@ function backgroundCard(s) {
   const presets = Object.keys(PRESET_NAMES);
   const current = s.settings.bg_source || '';
   const [kind, name] = current.split(':');
+  const library = s.settings.bg_library || [];
   return card('Dashboard background', h('div', { class: 'stack' },
     h('div', { class: 'muted' }, 'A picture behind this app, on this PC only. Never shown on your overlays in OBS.'),
     h('div', { class: 'bg-swatches' },
       presets.map((id) => h('button', { class: 'bg-swatch', type: 'button', style: { backgroundImage: presetBackground(id) },
         'aria-pressed': String(kind === 'preset' && name === id), onClick: () => saveSetting({ bg_source: `preset:${id}` }) },
         h('span', null, PRESET_NAMES[id]))),
+      library.map((file) => h('div', { class: 'bg-mine' },
+        h('button', { class: 'bg-swatch', type: 'button', style: { backgroundImage: `url('ignite-image://bg/?name=${encodeURIComponent(file)}')` },
+          'aria-pressed': String(kind === 'file' && name === file), 'aria-label': 'Your picture',
+          onClick: () => saveSetting({ bg_source: `file:${file}` }) }),
+        h('button', { class: 'bg-remove', type: 'button', title: 'Remove this picture', 'aria-label': 'Remove this picture',
+          onClick: () => act(() => window.ignite.call('remove_background_file', { name: file })) }, '×'))),
       h('button', { class: 'bg-upload', type: 'button', onClick: pickBackground }, 'Upload a picture…')),
-    kind === 'file' ? h('div', { class: 'bg-current', style: { backgroundImage: `url('ignite-image://bg/?v=${current}')` } }) : null,
+    kind === 'file' ? h('div', { class: 'bg-current', style: { backgroundImage: `url('ignite-image://bg/?name=${encodeURIComponent(name)}')` } }) : null,
     current ? h('div', { class: 'row' }, button({ label: 'Turn off the background', small: true, variant: 'ghost', onClick: () => act(() => window.ignite.call('clear_background_file')) })) : null,
     current ? h('div', { class: 'grid cols-3' },
       sliderRow(s, 'bg_hue', 'Hue', 0, 359, '°'), sliderRow(s, 'bg_blur', 'Blur', 0, 24, 'px'), sliderRow(s, 'bg_dim', 'Dim', 0, 90, '%')) : null,

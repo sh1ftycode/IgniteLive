@@ -78,6 +78,7 @@ THEME_CALLS = ("apply_theme", "new_theme", "save_theme", "delete_theme", "import
 # The dashboard background (ui/background.py covers the same ground for the old interface; this is the Electron
 # path: the picture itself is served as plain bytes and coloured with CSS filters, so nothing here needs a window.
 BG_FOLDER = "backgrounds"
+BG_LIBRARY_MAX = 12  # Your uploaded backgrounds kept at once; the oldest is removed past this.
 BG_MAX_FILE = 25 * 1024 * 1024
 BG_PRESETS = {"aurora": "Aurora", "sunset": "Sunset", "forest": "Forest", "ocean": "Ocean"}
 # Album art for the music pages. Chat pictures use the stricter list in core/images.py; these hosts are the ones
@@ -568,9 +569,10 @@ class Bridge:
             return await self._set_background_file(args)
         if name == "clear_background_file":
             c = self.controller
-            self._forget_bg_file(c.settings.bg_source)
             c.runtime.to_ui(c.save_settings, dataclasses.replace(c.settings, bg_source=""))
             return web.json_response({"ok": True})
+        if name == "remove_background_file":
+            return await self._remove_background_file(args)
         if name not in self.calls:
             raise CallError("Ignite doesn't take that request.")
         method, names = self.calls[name]
@@ -987,11 +989,17 @@ class Bridge:
         return self.controller.settings_path.parent / BG_FOLDER
 
     async def _bg_file(self, request: web.Request) -> web.Response:
-        """The picture named by ``bg_source`` ("file:<name>"); 404 for a preset or none."""
-        source = self.controller.settings.bg_source
-        kind, _, name = source.partition(":")
-        if kind != "file" or not name or Path(name).name != name:
-            raise web.HTTPNotFound()
+        """The picture named by ``?name=`` (one of your uploads), or else by ``bg_source`` ("file:<name>"); 404 otherwise."""
+        library = self.controller.settings.bg_library
+        asked = request.query.get("name", "")
+        if asked:
+            if asked not in library or Path(asked).name != asked:
+                raise web.HTTPNotFound()
+            name = asked
+        else:
+            kind, _, name = self.controller.settings.bg_source.partition(":")
+            if kind != "file" or not name or Path(name).name != name:
+                raise web.HTTPNotFound()
         try:
             data = await asyncio.to_thread((self._bg_folder() / name).read_bytes)
         except OSError:
@@ -1020,11 +1028,27 @@ class Bridge:
         name = f"bg-{int(time.time())}{ext}"
         await asyncio.to_thread((folder / name).write_bytes, data)
         c = self.controller
-        old = c.settings.bg_source
-        new = dataclasses.replace(c.settings, bg_source=f"file:{name}",
+        # Uploads are kept: each one stays in the library until you remove it. The oldest go past the limit.
+        library = [*c.settings.bg_library, name][-BG_LIBRARY_MAX:]
+        dropped = [old for old in c.settings.bg_library if old not in library]
+        new = dataclasses.replace(c.settings, bg_source=f"file:{name}", bg_library=library,
                                   bg_mode=c.settings.bg_mode if c.settings.bg_mode != "off" else "subtle")
         c.runtime.to_ui(c.save_settings, new)
-        self._forget_bg_file(old)
+        for old in dropped:
+            self._forget_bg_file(old)
+        return web.json_response({"ok": True})
+
+    async def _remove_background_file(self, args: dict) -> web.Response:
+        """Takes one of your uploaded pictures out of the library and deletes its file."""
+        c = self.controller
+        name = str(args.get("name", ""))
+        if name not in c.settings.bg_library:
+            raise CallError("That picture isn't in your backgrounds.")
+        library = [item for item in c.settings.bg_library if item != name]
+        current = c.settings.bg_source == f"file:{name}"
+        new = dataclasses.replace(c.settings, bg_library=library, bg_source="" if current else c.settings.bg_source)
+        c.runtime.to_ui(c.save_settings, new)
+        self._forget_bg_file(f"file:{name}")
         return web.json_response({"ok": True})
 
     def _forget_bg_file(self, source: str) -> None:

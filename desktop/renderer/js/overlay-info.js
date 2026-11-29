@@ -27,7 +27,12 @@ export const DESCRIPTIONS = {
 };
 
 export const OPTIONS = {
-  nowplaying: [],
+  nowplaying: [
+    ['style=pill', 'a capsule with the cover inside'],
+    ['style=neon', "a glowing outline in the cover's colours"],
+    ['bar=slim', 'a thin bar (the default)'],
+    ['bar=large', 'bigger cover and text'],
+  ],
   queue: [['rows=8', 'how many songs to list (1–15, default 5)']],
   visualizer: [
     ['bars=64', 'number of bars (8–128, default 48)'],

@@ -5,6 +5,20 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 2.0.1
+
+### New
+
+- **Dashboard backgrounds are kept.** Every picture you upload stays in the Themes page until you remove it (up to 12).
+  Pick any of them with one click. Remove a picture with the × on its tile.
+- **Now Playing looks.** The Now Playing overlay has two new looks, set in its link: `style=pill` (a capsule with the
+  cover inside) and `style=neon` (a glowing outline in the cover's colours). Add `bar=slim` or `bar=large` for the size.
+
+### Changed
+
+- **The pop-out chat stays on top.** It sits above windowed (borderless) fullscreen games and other apps. Games in
+  exclusive fullscreen still cover every window.
+
 ## 2.0.0
 
 Ignite 2.0.0 is the new Ignite: the Electron app is the only interface, and the PyQt code is gone.

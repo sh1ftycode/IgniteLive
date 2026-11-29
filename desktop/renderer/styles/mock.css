@@ -184,6 +184,10 @@ body.has-background .card, body.has-background .pill, body.has-background .playe
 .bg-swatch { height: 72px; border-radius: 10px; border: 2px solid transparent; cursor: pointer; background-size: cover; background-position: center; position: relative; }
 .bg-swatch[aria-pressed="true"] { border-color: var(--purple); box-shadow: 0 0 0 1px var(--purple); }
 .bg-swatch span { position: absolute; left: 8px; bottom: 6px; font-size: 12px; font-weight: 600; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.bg-mine { position: relative; }
+.bg-mine .bg-swatch { width: 100%; }
+.bg-remove { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.bg-remove:hover { background: rgba(0,0,0,.85); }
 .bg-upload { height: 72px; border-radius: 10px; border: 2px dashed var(--border); display: grid; place-items: center; cursor: pointer; background: var(--panel-2); color: var(--muted); font-size: 13px; }
 .bg-upload:hover { border-color: var(--purple); color: var(--text); }
 .bg-current { height: 110px; border-radius: 10px; background-size: cover; background-position: center; border: 1px solid var(--border); }
