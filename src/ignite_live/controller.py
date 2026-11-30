@@ -328,6 +328,7 @@ class Controller:
         self.audience_snapshot: list[dict] = []
         self.stats_snapshot: dict = self.audience.stats_snapshot()
         self._audience_pending = False
+        self._last_stats_sent = None  # The last stats the screens were sent (see _audience_changed).
         self.music_paused = False  # The Pause button (panic pauses separately).
         self.account: AccountInfo | None = None
         self.active_key: CachedKey | None = None
@@ -754,9 +755,12 @@ class Controller:
             self._audience_pending = False
             self.audience.prune()
             self.audience_snapshot = self.audience.snapshot()
-            self.stats_snapshot = self.audience.stats_snapshot()
+            stats = self.audience.stats_snapshot()
+            self.stats_snapshot = stats
             self.audience_changed.emit(self.audience_snapshot)
-            self.stats_changed.emit(self.stats_snapshot)
+            if stats != self._last_stats_sent:  # Same numbers again: nothing for the screens to redraw.
+                self._last_stats_sent = stats
+                self.stats_changed.emit(stats)
 
         asyncio.get_running_loop().call_later(AUDIENCE_PUSH_SECONDS, push)
 

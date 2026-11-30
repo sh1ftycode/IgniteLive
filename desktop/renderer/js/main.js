@@ -85,7 +85,21 @@ async function show(key) {
   if (turn !== routing) return; // Navigated again while this page was loading.
   const page = module.default(ctx);
   const keys = page.watch || '*';
-  const unwatch = store.watch(keys, (state, changed) => page.update && page.update(state, changed));
+  // A busy chat or audience changes the state many times a second. Redraw the page at most every 250 ms, with the latest
+  // state, instead of rebuilding it for every change (that is what made pages flicker and refresh).
+  let redrawTimer = 0;
+  let changedKeys = new Set(); // Everything that changed since the last redraw, so the page still knows what to redraw.
+  const unwatchStore = store.watch(keys, (state, changed) => {
+    for (const key of changed) changedKeys.add(key);
+    if (redrawTimer || !page.update) return;
+    redrawTimer = setTimeout(() => {
+      redrawTimer = 0;
+      const all = changedKeys;
+      changedKeys = new Set();
+      page.update(store.state, all);
+    }, 250);
+  });
+  const unwatch = () => { clearTimeout(redrawTimer); unwatchStore(); };
   current = { key, page, unwatch };
   replace(main, page.el);
   if (page.update) page.update(store.state, new Set());
