@@ -5,6 +5,13 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 2.0.2
+
+### Fixed
+
+- **The Overview no longer refreshes over and over.** Its page redraws at most every quarter of a second, with the
+  latest numbers, instead of on every chat or audience change. Audience stats are sent only when they change.
+
 ## 2.0.1
 
 ### New

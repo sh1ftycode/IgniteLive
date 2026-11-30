@@ -1,7 +1,7 @@
 {
   "name": "ignite-desktop",
   "productName": "Ignite Desktop",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Ignite: one desktop app for TikTok LIVE, Twitch and YouTube.",
   "main": "main/main.js",
   "private": true,
