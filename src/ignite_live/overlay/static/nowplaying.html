@@ -13,30 +13,13 @@
   .card.np { flex-direction: column; align-items: stretch; }
   .art { width: 100% !important; }
 }
-/* The song plays here. YouTube requires its player to be visible, uncovered, and at least 200x200;
-   YouTube Music songs show just their album cover, so it reads as cover art. */
+/* The cover, the title and how long the song is. The music plays in Ignite's own player, not here. */
 .art { position: relative; flex: none; width: max(356px, 42%); aspect-ratio: 16 / 9; min-height: 200px;
   border-radius: calc(var(--radius) / 2); overflow: hidden; background: #000; }
-.art iframe, .art #yt { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .art .backdrop { object-fit: cover; filter: blur(24px) brightness(0.45); transform: scale(1.2); }
-.art.demo { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 35%, #000), #000 70%); }
 .card.idle .art { display: none; }
 .body { flex: 1; min-width: 0; }
-.next { margin-top: 0.6em; color: var(--muted); font-size: 0.76em; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; }
-.next b { color: var(--text); }
-.next:empty { display: none; }
-.toast { margin-top: 0.6em; font-size: 0.76em; border-left: 3px solid var(--accent); padding-left: 0.6em;
-  opacity: 0; transition: opacity 240ms; }
-.toast.show { opacity: 1; }
-/* The copy inside Ignite (host=app) is an embed: the song fills the whole box it is given, and the text
-   card is left to the Music page, which already shows what is playing. */
-html.app, html.app body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-html.app .wrap { display: block; height: 100%; padding: 0; }
-html.app .card.np { display: block; height: 100%; }
-html.app .art, html.app .card.idle .art { display: block; width: 100% !important; height: 100%; aspect-ratio: auto; min-height: 0; border-radius: 0; }
-html.app .body { display: none; }
 /* Looks chosen in the link: &style=pill (a capsule with the cover inside) or &style=neon (a glowing outline in the
    cover's colours). &bar=slim or &bar=large sets the size. The default card is unchanged. */
 html[data-style] .wrap { display: flex; align-items: center; justify-content: flex-start; height: 100%; padding: var(--gap); }
@@ -44,12 +27,9 @@ html[data-style] .card.np { width: auto; max-width: 100%; display: flex; align-i
   overflow: hidden; padding: 0.45em 1.1em 0.45em 0.45em; height: 3.8em; background: rgba(10, 8, 22, 0.9); }
 html[data-style] .art { width: 3.1em !important; height: 3.1em !important; aspect-ratio: 1 / 1; min-height: 0; flex: none;
   border-radius: 50%; display: block; }
-html[data-style] .card.idle .art { display: block; }
 html[data-style] .body { min-width: 0; }
 html[data-style] .title { font-size: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html[data-style] .eyebrow, html[data-style] .times, html[data-style] .next { display: none; }
-html[data-style] .bar { height: 3px; }
-html[data-style] .body .bar { margin-top: 0.3em; }
+html[data-style] .times { margin-top: 0; }
 html[data-style="pill"] .card.np { border-radius: 999px; }
 html[data-style="neon"] .card.np { border-radius: 14px; border: 2px solid var(--accent, #a78bfa);
   box-shadow: 0 0 18px var(--accent, #a78bfa), inset 0 0 14px color-mix(in srgb, var(--accent, #a78bfa) 35%, transparent); }
@@ -58,172 +38,49 @@ html[data-style="neon"] .art { border-radius: 10px; }
 </head>
 <body>
 <div class="wrap"><section class="card np fade idle" id="card">
-  <div class="art" id="art">
+  <div class="art">
     <img class="backdrop" id="backdrop" alt="" referrerpolicy="no-referrer" hidden>
     <img id="cover" alt="" referrerpolicy="no-referrer" hidden>
-    <div id="yt" hidden></div>
   </div>
   <div class="body">
-    <div class="eyebrow" id="label">Song requests</div>
     <div class="title" id="title"></div>
-    <div class="meta" id="meta"></div>
-    <div class="bar"><i id="bar"></i></div>
-    <div class="times"><span id="pos"></span><span id="dur"></span></div>
-    <div class="next" id="next"></div>
-    <div class="toast" id="toast"></div>
+    <div class="times"><span id="dur"></span></div>
   </div>
 </section></div>
 <script>
-if (new URLSearchParams(location.search).get("host") === "app") document.documentElement.classList.add("app");
 /*{{COMMON}}*/
 const $ = (id) => document.getElementById(id);
-// "audio": this copy plays the music. Ignite picks one open Now Playing overlay for that, so a
-// song is never heard twice; the others show the cover and follow its progress.
-let audio = false, player = null, ready = false, latest = null, loaded = null, currentId = null;
-let lastProgress = null, toastTimer = 0, youtubeLoading = false;
+let currentId = null;
 
 function cover(current) {
   return current.image || (/^[\w-]{11}$/.test(current.video_id) ? `https://i.ytimg.com/vi/${current.video_id}/hqdefault.jpg` : "");
 }
 
-function showProgress(position, duration) {
-  $("bar").style.width = duration ? `${Math.min(100, (position / duration) * 100)}%` : "0";
-  $("pos").textContent = ST.clock(position);
-  $("dur").textContent = duration ? ST.clock(duration) : "";
-}
-
 function render(state) {
-  const queue = state.queue, current = queue.current;
+  const current = state.queue.current;
   $("card").classList.toggle("idle", !current);
   if (!current) {
     currentId = null;
-    $("label").textContent = ST.t("overlay.song_requests", "Song requests");
     $("title").textContent = ST.t("overlay.nothing_playing", "Nothing playing");
-    $("meta").replaceChildren(...ST.tBold("overlay.request_hint", "Type {command} in chat"));
-    showProgress(0, 0);
-    $("pos").textContent = "";
+    $("dur").textContent = "";
   } else {
     if (current.id !== currentId) {
-      showProgress(0, 0);
-      $("pos").textContent = "";
       $("card").classList.remove("swap");
       void $("card").offsetWidth; // Restart the theme's "new song" animation.
       $("card").classList.add("swap");
     }
     currentId = current.id;
-    $("label").textContent = ST.t("overlay.now_playing", "Now playing");
     $("title").textContent = current.title || current.video_id;
-    $("meta").replaceChildren(current.channel ? current.channel + " · " : "", "requested by ",
-      ST.el("b", null, current.requested_by));
+    $("dur").textContent = current.duration_s ? ST.clock(current.duration_s) : "";
   }
-  const next = queue.upcoming[0];
-  $("next").replaceChildren(...(next
-    ? [ST.t("overlay.next", "Next: "), ST.el("b", null, next.title || next.video_id), " · " + next.requested_by] : []));
-  renderArt(current);
-}
-
-function renderArt(current) {
   const art = current ? cover(current) : "";
-  $("yt").hidden = !audio;
   for (const id of ["cover", "backdrop"]) {
-    $(id).hidden = audio || !art;
-    if (!audio && art && $(id).getAttribute("src") !== art) $(id).src = art;
-  }
-  $("art").classList.toggle("demo", ST.demo && !art);
-}
-
-function loadYouTube() {
-  if (youtubeLoading) return;
-  youtubeLoading = true;
-  const api = document.createElement("script");
-  api.src = "https://www.youtube.com/iframe_api";
-  document.head.append(api);
-}
-
-function apply(state) {
-  latest = state;
-  render(state);
-  if (ST.demo || !audio) return;
-  loadYouTube();
-  if (!ready) return;
-  player.setVolume(state.volume);
-  const current = state.queue.current;
-  if (!current) {
-    if (loaded !== null) player.stopVideo();
-    loaded = null;
-  } else if (current.id !== loaded) {
-    loaded = current.id;
-    // Taking over from a copy that closed: carry on where it was.
-    const start = lastProgress && lastProgress.item_id === current.id ? lastProgress.position : 0;
-    const song = { videoId: current.video_id, startSeconds: start };
-    if (state.paused) player.cueVideoById(song); // Panic mode: ready, but not playing.
-    else player.loadVideoById(song);
-  } else if (state.paused) {
-    player.pauseVideo();
-  } else if (player.getPlayerState() === YT.PlayerState.PAUSED || player.getPlayerState() === YT.PlayerState.CUED) {
-    player.playVideo(); // Resumed after panic.
+    $(id).hidden = !art;
+    if (art && $(id).getAttribute("src") !== art) $(id).src = art;
   }
 }
 
-ST.on("state", apply);
-ST.on("role", (message) => {
-  const on = message.audio === true && !ST.demo;
-  if (on === audio) return;
-  audio = on;
-  if (!audio && ready) { player.stopVideo(); loaded = null; }
-  if (latest) apply(latest);
-  else if (audio) loadYouTube();
-});
-// The app's Previous button: start the song over (or jump within it).
-ST.on("seek", (message) => {
-  if (!audio || !ready || loaded === null || message.item_id !== loaded) return;
-  player.seekTo(Math.max(0, Number(message.position) || 0), true);
-});
-ST.on("progress", (p) => {
-  lastProgress = p;
-  if (!audio && p.item_id === currentId) showProgress(p.position, p.duration);
-});
-// Answers to chat's commands, one after another (each at least 3 s), instead of the next one replacing it unread.
-const toasts = [];
-function nextToast() {
-  if (toastTimer) return;
-  const text = toasts.shift();
-  if (text === undefined) { $("toast").classList.remove("show"); return; }
-  $("toast").textContent = text;
-  $("toast").classList.add("show");
-  toastTimer = setTimeout(() => { toastTimer = null; nextToast(); }, toasts.length ? 3000 : 5000);
-}
-ST.on("toast", (message) => {
-  toasts.push(message.text);
-  if (toasts.length > 4) toasts.shift(); // A busy chat: the newest answers, not a minute-long backlog.
-  nextToast();
-});
-
-// The copy that plays reports progress, so the other copies and the visualizer can follow along.
-setInterval(() => {
-  if (!audio || !ready || loaded === null) return;
-  const position = player.getCurrentTime() || 0, duration = player.getDuration() || 0;
-  showProgress(position, duration);
-  ST.send({ type: "progress", item_id: loaded, position, duration,
-            playing: player.getPlayerState() === YT.PlayerState.PLAYING });
-}, 500);
-
-window.onYouTubeIframeAPIReady = () => {
-  player = new YT.Player("yt", {
-    width: "100%", height: "100%",
-    playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, origin: location.origin },
-    events: {
-      onReady: () => { ready = true; if (latest) apply(latest); },
-      onStateChange: (event) => {
-        if (!audio) return;
-        if (event.data === YT.PlayerState.ENDED) ST.send({ type: "ended", item_id: loaded });
-        else if (event.data === YT.PlayerState.PLAYING) ST.send({ type: "playing", item_id: loaded });
-      },
-      // 2 bad id, 5 HTML5 error, 100 removed/private, 101/150 embedding disabled.
-      onError: (event) => { if (audio) ST.send({ type: "error", item_id: loaded, code: event.data }); },
-    },
-  });
-};
+ST.on("state", render);
 </script>
 </body>
 </html>

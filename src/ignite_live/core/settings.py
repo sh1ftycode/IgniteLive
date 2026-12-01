@@ -238,7 +238,7 @@ class Settings:
     bg_mode: str = "subtle"
     bg_dashboard: bool = True
     # Music plays in Ignite's own player (ui/music_player.py) instead of the Now Playing overlay in OBS. This PC only.
-    music_in_app: bool = False
+    music_in_app: bool = True  # Forced on: Ignite always plays the songs itself (the Now Playing overlay only shows them).
     # Event → action rules (Actions tab), as JSON dicts; see actions/rules.py for the format.
     action_rules: list[dict] = field(default_factory=list)
     # Goal bars (Overlays tab → Goals); progress is kept separately (see actions/goals.py).

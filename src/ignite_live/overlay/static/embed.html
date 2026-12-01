@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Ignite · Music player</title>
+<style>
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+#yt, #yt iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<div id="yt"></div>
+<script>
+/*{{COMMON}}*/
+// Ignite's own music player. It only plays the songs (no text, no cover): the app shows what is playing, and
+// the Now Playing overlay in OBS shows the cover. It reports its progress so the others can follow it.
+let player = null, ready = false, latest = null, loaded = null, youtubeLoading = false;
+
+function loadYouTube() {
+  if (youtubeLoading) return;
+  youtubeLoading = true;
+  const api = document.createElement("script");
+  api.src = "https://www.youtube.com/iframe_api";
+  document.head.append(api);
+}
+
+function apply(state) {
+  latest = state;
+  loadYouTube();
+  if (!ready) return;
+  player.setVolume(state.volume);
+  const current = state.queue.current;
+  if (!current) {
+    if (loaded !== null) player.stopVideo();
+    loaded = null;
+  } else if (current.id !== loaded) {
+    loaded = current.id;
+    const song = { videoId: current.video_id, startSeconds: 0 };
+    if (state.paused) player.cueVideoById(song); // Panic mode: ready, but not playing.
+    else player.loadVideoById(song);
+  } else if (state.paused) {
+    player.pauseVideo();
+  } else if (player.getPlayerState() === YT.PlayerState.PAUSED || player.getPlayerState() === YT.PlayerState.CUED) {
+    player.playVideo(); // Resumed after panic.
+  }
+}
+
+ST.on("state", apply);
+// The app's Previous button: start the song over (or jump within it).
+ST.on("seek", (message) => {
+  if (!ready || loaded === null || message.item_id !== loaded) return;
+  player.seekTo(Math.max(0, Number(message.position) || 0), true);
+});
+
+setInterval(() => {
+  if (!ready || loaded === null) return;
+  ST.send({ type: "progress", item_id: loaded, position: player.getCurrentTime() || 0,
+            duration: player.getDuration() || 0, playing: player.getPlayerState() === YT.PlayerState.PLAYING });
+}, 500);
+
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player("yt", {
+    width: "100%", height: "100%",
+    playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, origin: location.origin },
+    events: {
+      onReady: () => { ready = true; if (latest) apply(latest); },
+      onStateChange: (event) => {
+        if (event.data === YT.PlayerState.ENDED) ST.send({ type: "ended", item_id: loaded });
+        else if (event.data === YT.PlayerState.PLAYING) ST.send({ type: "playing", item_id: loaded });
+      },
+      // 2 bad id, 5 HTML5 error, 100 removed/private, 101/150 embedding disabled.
+      onError: (event) => ST.send({ type: "error", item_id: loaded, code: event.data }),
+    },
+  });
+};
+</script>
+</body>
+</html>

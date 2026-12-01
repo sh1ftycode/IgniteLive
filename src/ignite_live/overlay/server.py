@@ -32,7 +32,7 @@ from ignite_live.overlay.api import ApiHub
 
 # name -> (title, suggested OBS Browser Source width, height)
 PAGES = {
-    "nowplaying": ("Now playing", 760, 240),  # Also plays the music (see MUSIC_PAGE).
+    "nowplaying": ("Now playing", 760, 240),  # The cover, title and length. The music plays in Ignite (EMBED_PAGE).
     "queue": ("Up next", 520, 420),
     "visualizer": ("Visualizer", 1280, 240),
     "chat": ("Chat", 460, 720),
@@ -71,7 +71,8 @@ THEMES = {
 # The app also offers "Seasonal" (core/seasons.py): it resolves that to one of the themes above before sending it.
 # Pages for the app's previews, not for OBS: every theme side by side, and the page each tile shows.
 PREVIEW_PAGES = ("gallery", "showcase")
-MUSIC_PAGE = "nowplaying"  # The overlay that plays the song requests.
+MUSIC_PAGE = "nowplaying"  # The overlay that shows the song requests (cover, title, length).
+EMBED_PAGE = "embed"  # Ignite's own player: the only copy that plays the music. Not an OBS overlay.
 # Old page names, still served so Browser Sources added before keep working.
 PAGE_ALIASES = {"player": MUSIC_PAGE}
 DEFAULT_PORT = 17_845
@@ -453,7 +454,7 @@ class OverlayServer:
 
     async def _page(self, request: web.Request) -> web.Response:
         page = PAGE_ALIASES.get(request.match_info["page"], request.match_info["page"])
-        if page not in PAGES and page not in PREVIEW_PAGES:
+        if page not in PAGES and page not in PREVIEW_PAGES and page != EMBED_PAGE:
             raise web.HTTPNotFound()
         return web.Response(text=render_page(page, self.look, self.size), content_type="text/html")
 
@@ -478,11 +479,8 @@ class OverlayServer:
         if page in PAGES:
             self._pages[ws] = page
         self._sockets.add(ws)
-        if page == MUSIC_PAGE and ws not in self._previews:
-            if request.query.get("host") == "app":
-                self._players.insert(0, ws)  # Ignite's own player plays the music; OBS copies show the cover.
-            else:
-                self._players.append(ws)
+        if page == EMBED_PAGE and ws not in self._previews:
+            self._players.insert(0, ws)  # Ignite's own player is the only one that plays the music.
         self._clients_changed()
         try:
             await ws.send_json(self._state)

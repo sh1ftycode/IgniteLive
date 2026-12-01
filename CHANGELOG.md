@@ -5,6 +5,21 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 2.0.3
+
+### New
+
+- **Music plays in Ignite, always.** Songs play in Ignite's own player on this PC. The Now Playing overlay in OBS shows
+  the cover, title and length. OBS needs Ignite's audio: add Desktop Audio or an Application Audio Capture for Ignite.
+- **A music bar in the sidebar.** Shows the song and its progress, with Previous, Pause or Play, Skip and volume.
+- **A start-up screen** while Ignite connects.
+
+### Fixed
+
+- **The volume slider stays where you set it.**
+- **TikTok no longer announces a LIVE on Discord when the creator is offline.** A chat that connects to an offline room
+  was counted as live, so the "is LIVE" message came back about every 30 minutes.
+
 ## 2.0.2
 
 ### Fixed

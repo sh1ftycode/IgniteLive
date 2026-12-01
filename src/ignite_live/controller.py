@@ -305,7 +305,7 @@ class Controller:
         self.runtime = runtime
         self.listeners: list[Callable[[str, object], None]] = []
         self.settings_path = settings_path or settings_store.default_path()
-        self.settings = settings_store.load(self.settings_path)
+        self.settings = replace(settings_store.load(self.settings_path), music_in_app=True)
         self._move_to_main_server()
         if not self.settings.overlay_token:
             self.settings.overlay_token = secrets.token_urlsafe(18)
@@ -471,6 +471,7 @@ class Controller:
         self.chat_event.connect(self._chat_published)
         self.queue_changed.connect(lambda snapshot: self._publish("queue", snapshot))
         self.queue_changed.connect(lambda _snapshot: self._playback_changed())
+        self.playback_changed.connect(lambda state: self._publish("playback", state))
         self.panic_changed.connect(lambda _on: self._playback_changed())
         self.studio_changed.connect(lambda studio: self._publish("studio", self._studio_payload(studio)))
         self.obs_streaming_changed.connect(lambda live: self._publish("live", live))
@@ -586,8 +587,8 @@ class Controller:
 
     def _status(self, source: str, state: ConnectionState, detail: str = "") -> None:
         change = StatusChange(source, state, detail)
-        if source in ("tiktok", "youtube"):
-            self.live[source] = state is ConnectionState.CONNECTED
+        if source == "youtube":
+            self.live[source] = state is ConnectionState.CONNECTED  # TikTok sends LiveStatus instead: see tiktok_chat.py.
         elif source == "twitch" and state is not ConnectionState.CONNECTED:
             self.live[source] = False  # Not reading the channel: don't claim it's live.
         if change != self.statuses.get(source):
@@ -1714,7 +1715,6 @@ class Controller:
             replay_starts_with_stream=s.obs_replay_while_live,
             tiktok_username=s.tiktok_username,
             tts_enabled=s.tts_enabled,
-            music_in_app=s.music_in_app,
             tts_state=self.statuses["tts"].state,
             tts_detail=self.statuses["tts"].detail,
         )
@@ -3507,7 +3507,7 @@ class Controller:
         settings_store.save(self.settings, self.settings_path)
 
     def save_settings(self, new: Settings) -> None:
-        new = replace(new, backend_url=main_server())  # Built in, never changed here: see _move_to_main_server.
+        new = replace(new, backend_url=main_server(), music_in_app=True)  # Built in, never changed here: see _move_to_main_server.
         old = replace(self.settings)
         self.settings = new
         settings_store.save(new, self.settings_path)

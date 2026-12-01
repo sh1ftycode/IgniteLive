@@ -3,6 +3,10 @@ import { svg } from './dom.js';
 // Simple stroke icons on a 24 grid.
 const PATHS = {
   overview: ['M3 11l9-8 9 8', 'M5 10v10h14V10', 'M10 20v-6h4v6'],
+  pause: ['M7 5h3.5v14H7z', 'M13.5 5H17v14h-3.5z'],
+  next: ['M5 5l10 7-10 7z', 'M19 5v14'],
+  previous: ['M19 5L9 12l10 7z', 'M5 5v14'],
+  volume: ['M4 9h4l5-4v14l-5-4H4z', 'M16.5 8.5a5 5 0 0 1 0 7', 'M19 6a8.5 8.5 0 0 1 0 12'],
   stream: ['M4 6h16', 'M4 12h16', 'M4 18h16', 'M8 4v4', 'M16 10v4', 'M10 16v4'],
   chat: ['M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
   alerts: ['M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7', 'M10 20a2 2 0 0 0 4 0'],

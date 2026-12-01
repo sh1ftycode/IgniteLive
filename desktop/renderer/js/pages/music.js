@@ -20,20 +20,21 @@ export default function music(ctx) {
     const list = h('input', { class: 'input', placeholder: 'Spotify or YouTube playlist link', value: draft.playlist, 'aria-label': 'Background playlist' });
     list.addEventListener('input', () => { draft.playlist = list.value; });
     const vol = h('input', { type: 'range', min: '0', max: '100', value: String(s.settings.volume), 'aria-label': 'Volume', style: { width: '160px' } });
-    vol.addEventListener('change', () => act(() => window.ignite.command('set_volume', { volume: Number(vol.value) })));
+    vol.addEventListener('change', () => {
+      ctx.store.state.settings.volume = Number(vol.value); // Kept if the page repaints before the core answers.
+      act(() => window.ignite.command('set_volume', { volume: Number(vol.value) }));
+    });
     const cover = q.current && q.current.image
       ? h('img', { class: 'avatar', style: { width: '56px', height: '56px', borderRadius: '8px' }, alt: '', src: `ignite-image://img/?kind=cover&url=${encodeURIComponent(q.current.image)}` })
       : null;
-    const inApp = !!s.settings.music_in_app;
     const slot = h('div', { class: 'player-slot' }, h('div', { class: 'muted small', style: { padding: '12px' } }, 'The player appears here.'));
-    ctx.playerSlot = inApp ? slot : null;
+    ctx.playerSlot = slot;
     requestAnimationFrame(ctx.resyncPlayer);
     return [
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Music'), h('p', null, 'Song requests from chat, and a background playlist for when nobody has asked.'))),
       card('Player', h('div', { class: 'stack' },
-        h('div', { class: 'row between' }, h('div', null, h('div', null, 'Play music in Ignite'), h('div', { class: 'muted small' }, 'Songs play on this PC. The Now Playing overlay in OBS then only shows the cover and title.')),
-          toggle(inApp, (on) => saveSetting({ music_in_app: on }), 'Play music in Ignite')),
-        inApp ? slot : h('div', { class: 'note' }, 'Off: the Now Playing overlay in OBS plays the music.'))),
+        h('div', { class: 'muted small' }, 'Songs play in Ignite, on this PC. The Now Playing overlay in OBS shows the cover, title and length.'),
+        slot)),
       card('Now playing', h('div', { class: 'stack' },
         q.current ? h('div', { class: 'row' }, cover,
           h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { class: 'ellipsis' }, h('b', null, q.current.title)),

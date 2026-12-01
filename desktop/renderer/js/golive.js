@@ -33,7 +33,9 @@ export async function checkedGoLive() {
 
 /** Before you go live: Ignite's own look over everything (OBS, the key, overlays, sounds, rules). */
 export function openChecklist() {
-  const body = h('div', { class: 'skeleton', style: { height: '160px' } });
+  const body = h('div', { class: 'checklist-body' },
+    h('div', { class: 'skeleton', style: { height: '44px' } }), h('div', { class: 'skeleton', style: { height: '44px' } }),
+    h('div', { class: 'skeleton', style: { height: '44px' } }));
   dialog('Before you go live', () => [body,
     h('div', { class: 'muted small' }, 'Ignite checks what it can see. Anything it cannot check is left out rather than guessed at.')]);
   runChecks().then((checks) => {

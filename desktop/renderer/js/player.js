@@ -1,5 +1,4 @@
-// Ignite's own music player: the Now Playing overlay page, loaded here as the "app" copy, so songs play on this PC.
-// The core makes this copy the one that plays and tells any OBS copy to only show the cover (overlay/server.py, host=app).
+// Ignite's own music player: the embed page (overlay/static/embed.html), so songs play on this PC.
 // YouTube requires its player to stay visible, so it always sits over a visible place: the Music page's slot, or
 // the sidebar box. The frame is loaded once and never moved in the DOM (moving an iframe would reload the song);
 // only its position follows its place, every frame, so it can't drift when the sidebar or the page moves.
@@ -13,10 +12,9 @@ let target = null;
 let loop = 0;
 let lastRect = '';
 
+/** Ignite's own player page on this PC: the only copy that plays the music. */
 export function playerUrl(state) {
-  const link = state.links && state.links.nowplaying;
-  const base = link && (link.local || link.url); // Always this PC's copy.
-  return base ? `${base}&host=app` : '';
+  return state.player_url || '';
 }
 
 function ensure() {
@@ -51,7 +49,7 @@ function tick() {
 
 /** `slot` is the element the player should sit over right now; null hides it (the song keeps playing). */
 export function syncPlayer(state, slot) {
-  const on = !!(state.settings && state.settings.music_in_app) && !!playerUrl(state);
+  const on = !!playerUrl(state);
   if (!on) {
     if (box) { frame.src = 'about:blank'; loaded = ''; box.hidden = true; }
     target = null;

@@ -51,6 +51,7 @@ from ignite_live.core.events import (
     ChatShare,
     ChatUser,
     ConnectionState,
+    LiveStatus,
     StatusChange,
     ViewerCount,
 )
@@ -61,6 +62,7 @@ log = logging.getLogger(__name__)
 SOURCE = "tiktok"
 OFFLINE_POLL_SECONDS = 60.0
 ROOM_INFO_SECONDS = 300.0  # The follower count is read from the room's details this often.
+LIVE_CONFIRM_S = 8.0  # A chat that stays connected this long is a LIVE. TikTok also connects to offline rooms.
 
 
 def _count(value: Any) -> int | None:
@@ -161,6 +163,9 @@ class TikTokChat:
         self._stopping = False
         self._room_task: asyncio.Task | None = None
         self._likes = -1  # The stream's like total as last reported, so it's sent on only when it changes.
+        self._live = False  # Whether the room is confirmed live (sent as LiveStatus, never from the connection alone).
+        self._connecting = False
+        self._confirm: asyncio.Task | None = None
 
     def _status(self, state: ConnectionState, detail: str = "") -> None:
         self._on_status(StatusChange(SOURCE, state, detail))
@@ -171,12 +176,33 @@ class TikTokChat:
         if self._client is not None:
             await self._quietly_disconnect(self._client)
 
+    def _set_live(self, live: bool) -> None:
+        """Tell the app whether the room is live. Only a change is sent."""
+        if not live and self._confirm is not None:
+            self._confirm.cancel()
+            self._confirm = None
+        if live != self._live:
+            self._live = live
+            self._on_event(LiveStatus(SOURCE, live))
+
+    async def _confirm_live(self, client: Any) -> None:
+        await asyncio.sleep(LIVE_CONFIRM_S)
+        if self._connecting and not self._stopping and self._client is client:
+            self._set_live(True)
+
     async def run(self) -> None:
+        try:
+            await self._run()
+        finally:
+            self._set_live(False)
+
+    async def _run(self) -> None:
         attempt = 0
         while not self._stopping:
             client = self._client = self._client_factory(self.unique_id)
             self._register(client)
             self._status(ConnectionState.CONNECTING, f"Connecting to {self.unique_id}…")
+            self._connecting = True
             try:
                 await client.connect(fetch_live_check=True)
                 if self._stopping:
@@ -220,6 +246,8 @@ class TikTokChat:
                 attempt += 1
                 delay = backoff_delay(attempt)
                 self._status(ConnectionState.DEGRADED, f"Chat connection lost. Retrying in {int(delay)}s.")
+            self._connecting = False
+            self._set_live(False)
             self._stop_room_info()
             await self._quietly_disconnect(client)
             if self._stopping:
@@ -274,6 +302,9 @@ class TikTokChat:
             return
         self._connected_at_ms = int(self._clock() * 1000)
         self._status(ConnectionState.CONNECTED, f"Reading chat for {self.unique_id}")
+        if self._confirm is not None:
+            self._confirm.cancel()
+        self._confirm = asyncio.get_running_loop().create_task(self._confirm_live(self._client))
         self._likes = -1
         self._stop_room_info()
         if getattr(self._client, "web", None) is not None:

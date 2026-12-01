@@ -11,6 +11,7 @@ import { initials } from './format.js';
 import { logo } from './logos.js';
 import { guideProgress } from './progress.js';
 import { handleSpeech, reportVoices } from './speech.js';
+import { musicBar } from './musicbar.js';
 
 const PAGES = [
   ['overview', 'Overview', 'overview'],
@@ -46,7 +47,7 @@ function playerHome() {
   }
   if (!dock) return null;
   const compact = document.documentElement.dataset.compact === 'true';
-  dock.hidden = compact || !(store.state.settings && store.state.settings.music_in_app);
+  dock.hidden = compact || !(store.state.playback && store.state.playback.current);
   return dock.hidden ? null : dock;
 }
 
@@ -119,9 +120,10 @@ function buildShell() {
   } }, icon('sidebar'));
   // The in-app player needs to stay visible, so it has a home of its own here instead of floating over a page.
   shell.playerDock = h('div', { class: 'player-dock', hidden: true });
+  shell.musicBar = musicBar(store);
   const sidebar = h('aside', { class: 'sidebar' },
     h('div', { class: 'brand' }, h('div', { class: 'mark' }, logo('flame', 34)), h('span', null, 'IgniteLive')),
-    nav, h('div', { class: 'foot' }, shell.playerDock, shell.guide, collapse));
+    nav, h('div', { class: 'foot' }, shell.musicBar, shell.playerDock, shell.guide, collapse));
 
   shell.ready = h('span', { class: 'pill ready' });
   shell.obs = h('span', { class: 'pill plain clickable', title: 'OBS connection', onClick: () => go('stream') });
@@ -274,7 +276,30 @@ function keys(event) {
   if (n >= 1 && n <= 9) { event.preventDefault(); go(PAGES[n - 1][0]); }
 }
 
+/** The start-up screen: shown until the core has sent its first state, and for at least a moment, so it does not flash. */
+function showSplash() {
+  const splash = h('div', { class: 'splash', id: 'splash', role: 'status', 'aria-live': 'polite' },
+    h('div', { class: 'splash-mark' }, logo('flame', 56)),
+    h('div', { class: 'splash-name' }, 'IgniteLive'),
+    h('div', { class: 'splash-note muted small' }, 'Starting…'));
+  document.body.append(splash);
+  const shownAt = Date.now();
+  let done = false;
+  const hide = () => {
+    if (done) return;
+    done = true;
+    const wait = Math.max(0, 900 - (Date.now() - shownAt));
+    setTimeout(() => {
+      splash.classList.add('gone');
+      setTimeout(() => splash.remove(), 450);
+    }, wait);
+  };
+  const stop = store.watch('*', (state) => { if (state.ready) { stop(); hide(); } });
+  setTimeout(hide, 12_000); // If the core never answers, the start-up screen must not stay forever.
+}
+
 async function boot() {
+  showSplash();
   document.documentElement.dataset.look = 'classic'; // The default; replaced below by what you chose.
   applyTheme('violet');
   window.ignite.getPref('checklist').then((c) => { if (c && typeof c === 'object') ctx.checks = { overlays: !!c.overlays, alerts: !!c.alerts }; });

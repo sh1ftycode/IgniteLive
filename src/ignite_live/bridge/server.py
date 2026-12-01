@@ -49,7 +49,7 @@ from ignite_live.games.base import GAMES
 from ignite_live.live import analytics
 from ignite_live.live.presence import IDLE_MODES, LARGE_IMAGES, MODULES, SMALL_IMAGES
 from ignite_live.overlay import api
-from ignite_live.overlay.server import PAGES, THEMES
+from ignite_live.overlay.server import EMBED_PAGE, PAGES, THEMES
 from ignite_live.speech import voices as voice_list
 from ignite_live.viewers.leaderboard import BOARDS
 
@@ -227,6 +227,8 @@ class Bridge:
             "panic": c.panicking,
             "tts_muted": c.tts_muted,
             "queue": c.queue_snapshot,
+            "playback": c.playback_state(),
+            "player_url": c.backup_link(EMBED_PAGE),
             "radio": c.radio_status,
             "playlist": c.playlist_info,
             "goals": c.goal_snapshot,

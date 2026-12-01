@@ -56,7 +56,6 @@ class Preflight:
     replay_is_vertical: bool = False
     replay_starts_with_stream: bool = False
     replay_seconds: int | None = None
-    music_in_app: bool = False  # Ignite plays the music itself; the Now Playing overlay only shows it.
     tiktok_username: str = ""
     tts_enabled: bool = False
     tts_state: ConnectionState = ConnectionState.OFFLINE
@@ -134,32 +133,12 @@ def evaluate(p: Preflight) -> list[Check]:
 
     # Overlays.
     if p.obs_connected:
-        if p.music_in_app:
-            # Ignite plays the songs: what OBS needs is Ignite's audio, and (to show the cover) the overlay.
-            add(Check("player", "Ignite plays the music", INFO,
-                      "Make sure OBS has Ignite's audio: add an Application Audio Capture for Ignite, or Desktop Audio."))
-            if not p.player_sources:
-                add(Check("player_overlay", "The Now Playing overlay isn't in OBS", INFO,
-                          "Optional: it shows the cover, title and what's next on stream.",
-                          "add_overlay:nowplaying", "Add to OBS"))
-        elif not p.player_sources:
-            add(Check("player", "The Now Playing overlay isn't in OBS", WARN,
-                      "It plays the song requests: without it they won't be seen or heard.",
-                      "add_overlay:nowplaying", "Add to OBS"))
-        else:
-            # With copies in several scenes, judge the best set-up one (only one copy plays the sound).
-            source = min(p.player_sources, key=lambda s: (not s.reroute_audio, bool(s.muted)))
-            if not source.reroute_audio:
-                add(Check("player", "Music audio isn't controlled by OBS", WARN,
-                          f"In OBS, open “{source.name}” and tick Control audio via OBS."))
-            elif source.muted:
-                add(Check("player", "The music is muted in OBS", WARN, "", f"unmute:{source.name}", "Unmute"))
-            elif "nowplaying" not in p.pages_open:
-                add(Check("player", "The Now Playing overlay isn't loaded", WARN,
-                          f"“{source.name}” is in OBS but not running: show it in your scene, or untick "
-                          "“Shutdown source when not visible”."))
-            else:
-                add(Check("player", "Music player loaded", OK))
+        # Ignite plays the songs itself. OBS only needs Ignite's audio, and the Now Playing overlay shows the cover.
+        add(Check("player", "Ignite plays the music", INFO,
+                  "Make sure OBS has Ignite's audio: add an Application Audio Capture for Ignite, or Desktop Audio."))
+        if not p.player_sources:
+            add(Check("player_overlay", "The Now Playing overlay isn't in OBS", INFO,
+                      "Optional: it shows the cover, title and length.", "add_overlay:nowplaying", "Add to OBS"))
         if p.needs_alerts and "alerts" not in p.pages_open:
             add(Check("alerts", "Your rules need the Alerts overlay", WARN,
                       "Alerts and sounds from the Actions tab show up there.", "add_overlay:alerts", "Add to OBS"))
