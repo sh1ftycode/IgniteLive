@@ -4,7 +4,7 @@ import { h, replace } from './dom.js';
 import { icon } from './icons.js';
 import { createStore } from './store.js';
 import { createVirtualList } from './virtual-list.js';
-import { renderRow, ROW } from './pages/chat.js';
+import { renderRow } from './pages/chat.js';
 import { initials, number } from './format.js';
 import { applyTheme } from './theme.js';
 import { platformName, saveSetting } from './ui.js';
@@ -44,7 +44,7 @@ const music = h('div', { class: 'popout-music' });
 
 root.append(bg, header, stats, body, music);
 
-const vlist = createVirtualList(chatList, { rowHeight: ROW, renderRow: (m) => renderRow(m, []) });
+const vlist = createVirtualList(chatList, { renderRow: (m) => renderRow(m, []) });
 
 function kindOf(m) {
   if (m.kind === 'comment') return 'comments';

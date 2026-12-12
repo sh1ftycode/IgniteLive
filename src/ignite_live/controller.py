@@ -16,7 +16,7 @@ import os
 import secrets
 import threading
 import time
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 from typing import Callable
@@ -64,7 +64,7 @@ from ignite_live.integrations import dashboard
 from ignite_live.integrations.relay import RelayClient
 from ignite_live.integrations import server_health
 from ignite_live.integrations.server_health import ServerMonitor
-from ignite_live.integrations.discord_bridge import DiscordBridge, DiscordError, Forwarding, escape
+from ignite_live.integrations.discord_bridge import DiscordBridge, DiscordError, Forwarding, escape, live_embed
 from ignite_live.integrations import obs_targets
 from ignite_live.integrations.obs import ObsClient, ObsError
 from ignite_live.integrations.obs_studio import Health, Studio
@@ -168,7 +168,8 @@ AUDIENCE_PUSH_SECONDS = 1.5  # The viewer list and the stats row are redrawn at 
 TIKTOK_REPLY_GAP_S = 3.0  # Between Ignite's own TikTok chat messages, so the account doesn't look like a spammer.
 TIKTOK_REPLY_BACKLOG = 5  # Replies waiting to be said; older ones are dropped when chat is busier than that.
 TIKTOK_IDS_KEPT = 5000  # TikTok viewers whose numeric ids are remembered for moderation.
-ANNOUNCE_AGAIN_S = 1800  # Without a stream stop in between, a platform isn't announced as live again sooner.
+ANNOUNCE_AGAIN_S = 1800  # Without a stream stop in between, a platform seen live this recently isn't announced again.
+ANNOUNCED_SAVE_S = 300  # How often "still live" is written to disk (it is also written at every announcement).
 UPDATE_PRESENCE_S = 15  # Discord accepts about 5 presence updates in 20 s.
 PRESENCE_RETRY_S = 30  # Discord not running: look again this often.
 MINECRAFT_REPEAT_GAP_S = 0.15  # Between the runs of a "per gift" Minecraft command, so the server keeps up.
@@ -260,6 +261,47 @@ def creator_name(s: Settings) -> str:
     return s.twitch_channel or s.youtube_channel or "your stream"
 
 
+def load_announced(path: Path) -> dict[str, float]:
+    """The saved "went live" times (see _announce_live); none when the file is missing or unreadable."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: float(v) for k, v in data.items() if k in PLATFORMS and isinstance(v, (int, float))}
+
+
+def stream_link(platform: str, name: str, video_id: str = "") -> str:
+    """The address viewers open to watch, for Discord's "went live" post."""
+    if platform == "tiktok":
+        return f"https://www.tiktok.com/@{quote(name.lstrip('@'))}/live"
+    if platform == "twitch":
+        from ignite_live.integrations.twitch_chat import channel_from
+
+        return f"https://www.twitch.tv/{quote(channel_from(name))}"
+    if video_id:
+        return f"https://www.youtube.com/watch?v={quote(video_id)}"
+    from ignite_live.integrations.youtube_chat import channel_path
+
+    path = channel_path(name)
+    return f"https://www.youtube.com{path}/live" if path else "https://www.youtube.com/"
+
+
+def stream_picture(platform: str, name: str, video_id: str = "") -> str:
+    """The stream's preview picture, where the platform publishes one at a known address (TikTok's comes with its chat)."""
+    if platform == "twitch":
+        from ignite_live.integrations.twitch_chat import channel_from
+
+        login = channel_from(name)
+        # Discord keeps a picture by its address: the time makes it fetch this stream's frame, not an old one.
+        return (f"https://static-cdn.jtvnw.net/previews-ttv/live_user_{quote(login)}-1280x720.jpg?t={int(time.time())}"
+                if login else "")
+    if platform == "youtube" and video_id:
+        return f"https://i.ytimg.com/vi/{quote(video_id)}/hqdefault.jpg"
+    return ""
+
+
 def overlay_style_of(s: Settings) -> dict:
     return {"accent": s.overlay_accent, "accent2": s.overlay_accent_2, "font": s.overlay_font, "css": s.overlay_css}
 
@@ -333,7 +375,11 @@ class Controller:
         self.account: AccountInfo | None = None
         self.active_key: CachedKey | None = None
         self.obs_streaming = False
-        self._announced: dict[str, float] = {}  # Platform -> when Discord was told it went live (_announce_live).
+        # Platform -> when it was last seen live after Discord was told it went live (_announce_live). Kept in a file,
+        # so a restart of Ignite in the middle of a stream doesn't announce it again.
+        self._announced_path = self.settings_path.parent / "discord_announced.json"
+        self._announced: dict[str, float] = load_announced(self._announced_path)
+        self._announced_saved = time.time()
         self._presence_ipc: DiscordIpc | None = None
         self.presence_status = "Off"  # A line for Preferences → Discord.
         self._stream_started: float | None = None  # When OBS started streaming (Rich Presence's elapsed time).
@@ -595,6 +641,8 @@ class Controller:
             log.info("%s: %s %s", source, state.value, detail)
         self.statuses[source] = change
         self.status_changed.emit(change)
+        if source in PLATFORMS:  # Its Live flag may have changed with it (above).
+            self._platforms_changed()
 
     def _error(self, error: BaseException) -> None:
         self.notice.emit("error", friendly(error))
@@ -651,12 +699,33 @@ class Controller:
             self.runtime.loop.call_soon_threadsafe(self._stop_chat, name)
 
     def chat_connected(self, platform: str) -> bool:
-        return platform in self._chat_tasks
+        """Ignite is reading that chat (or waiting for its stream): a chat that gave up doesn't count."""
+        task = self._chat_tasks.get(platform)
+        return task is not None and not task.done()
+
+    def platforms_payload(self) -> dict:
+        # "title": the LIVE's own title while its chat is read (TikTok), else empty.
+        return {key: {"name": name, "live": self.live.get(key, False), "connected": self.chat_connected(key),
+                      "channel": getattr(self.settings, PLATFORM_FIELDS[key]),
+                      "title": str(getattr(self._chats.get(key), "live_title", "") or "")}
+                for key, name in PLATFORMS.items()}
+
+    def _platforms_changed(self) -> None:
+        """From any thread: the desktop interface's Connected / Off and Live, sent as soon as they change."""
+        if self.runtime.loop.is_running():
+            self.runtime.loop.call_soon_threadsafe(self._send_platforms)
+
+    def _send_platforms(self) -> None:
+        payload = self.platforms_payload()
+        for listener in self.listeners:  # The desktop interface (bridge/server.py).
+            listener("platforms", payload)
+        if self._relay is not None:
+            self._relay.publish("platforms", payload)  # The web dashboard shows them too.
 
     def _make_chat(self, platform: str, name: str, on_status):
         if platform == "tiktok":
             def own_connection():
-                from ignite_live.integrations.tiktok_chat import TikTokChat  # IgniteLiveAPI is slow to import.
+                from ignite_live.integrations.tiktok_chat import TikTokChat
 
                 return TikTokChat(name, self._on_chat_event, on_status, keychain.load(keychain.SIGN_API_KEY))
 
@@ -702,23 +771,55 @@ class Controller:
             self._status(platform, ConnectionState.ERROR, str(error))
             return
         current["chat"] = self._chats[platform] = chat
-        self._chat_tasks[platform] = asyncio.create_task(chat.run())
+        task = self._chat_tasks[platform] = asyncio.create_task(chat.run())
+        task.add_done_callback(lambda _done: self._platforms_changed())  # Gave up (a wrong name): no longer connected.
+        self._platforms_changed()
 
     def _tiktok_goes_live_in_obs(self) -> bool:
         """OBS is connected and has this LIVE's TikTok key: TikTok is live when OBS starts streaming."""
         return self._obs is not None and self.active_key is not None
 
     def _announce_live(self, platform: str, name: str) -> None:
-        """Discord's "went live", once per stream: a chat that reconnects mid-stream doesn't announce it again."""
-        now = time.monotonic()
+        """Discord's "went live", once per stream: a chat that reconnects mid-stream doesn't announce it again.
+
+        "Once per stream" means not again while the platform was seen live in the last ANNOUNCE_AGAIN_S (see
+        _seen_live), and not after Ignite restarts in the middle of a stream (the times are kept in a file).
+        """
+        if self.simulating:
+            return
+        now = time.time()
         last = self._announced.get(platform)
-        if last is not None and now - last < ANNOUNCE_AGAIN_S:
+        if last is not None and 0 <= now - last < ANNOUNCE_AGAIN_S:
             return
         self._announced[platform] = now
+        self._save_announced()
         if self._discord is not None:
-            creator = f"@{name}" if platform == "tiktok" else name
-            self._discord.push_line(self._discord.texts.format(
-                "discord.live", creator=escape(creator), platform=PLATFORMS[platform]))
+            creator = f"@{name.lstrip('@')}" if platform == "tiktok" else name
+            chat = self._chats.get(platform)
+            video_id = str(getattr(chat, "live_video_id", "") or "") if platform == "youtube" else ""
+            # TikTok: the LIVE's own title and cover, read as its chat connected.
+            title = str(getattr(chat, "live_title", "") or "")
+            picture = str(getattr(chat, "live_picture", "") or "") or stream_picture(platform, name, video_id)
+            text = self._discord.texts.format("discord.live", creator=escape(creator), platform=PLATFORMS[platform])
+            if title:
+                text = f"**{escape(title)}**\n{text}"
+            self._discord.announce(live_embed(platform, creator, text, stream_link(platform, name, video_id), picture))
+
+    def _seen_live(self, platform: str) -> None:
+        """Something from a platform that is live: its stream is still the one already announced."""
+        if platform not in self._announced or not self.live.get(platform) or self.simulating:
+            return
+        now = time.time()
+        self._announced[platform] = now
+        if now - self._announced_saved >= ANNOUNCED_SAVE_S:
+            self._save_announced()
+
+    def _save_announced(self) -> None:
+        self._announced_saved = time.time()
+        try:
+            self._announced_path.write_text(json.dumps(self._announced), encoding="utf-8")
+        except OSError as error:
+            log.info("Couldn't save the went-live times: %s", error)
 
     def _stop_chat(self, platform: str) -> None:
         task, chat = self._chat_tasks.pop(platform, None), self._chats.pop(platform, None)
@@ -728,6 +829,7 @@ class Controller:
             self._spawn_task(self._close_chat(chat, task))
         self._status(platform, ConnectionState.OFFLINE, "Not connected")
         self._platform_gone(platform)
+        self._platforms_changed()
 
     # Who's here, and each platform's numbers (loop thread).
 
@@ -781,6 +883,8 @@ class Controller:
             self._tiktok_ids.move_to_end(user.key.lower())
             if len(self._tiktok_ids) > TIKTOK_IDS_KEPT:
                 self._tiktok_ids.popitem(last=False)
+        if isinstance(user, ChatUser):
+            self._seen_live(user.platform)
         self._api_event(event)  # Everything that happens, for widgets and apps (likes, joins and stats too).
         if isinstance(event, ChatJoin):
             self._audience_event(event)
@@ -810,6 +914,9 @@ class Controller:
                 self._announce_live(event.platform, getattr(self.settings, PLATFORM_FIELDS[event.platform]))
             elif not event.live:
                 self._audience_event(ChannelStats(event.platform, viewers=0))
+            if event.live:
+                self._seen_live(event.platform)
+            self._platforms_changed()
         if isinstance(event, ChatComment) and self.moderation.blocked_user(event.user):
             self.chat_event.emit(event)  # Still in your own chat panel (text to speech skips them); nowhere else.
             return
@@ -851,7 +958,7 @@ class Controller:
         payload = chat_payload(shown) if shown is not None else None
         if payload is not None:
             self._spawn_task(self.overlay.push_chat(payload))
-        if discord and self._discord is not None:
+        if discord and self._discord is not None and not self.simulating:  # Tests and the Simulate panel stay here.
             shown = self.moderation.shown(event, "discord")
             if shown is not None:
                 self._discord.push(shown)
@@ -2253,6 +2360,7 @@ class Controller:
             else:
                 self._finish_report()
                 self._announced.clear()  # The next stream is announced again.
+                self._save_announced()
             self.obs_streaming = active
             self._stream_started = time.time() if active else None
             self.obs_streaming_changed.emit(active)
@@ -3059,6 +3167,7 @@ class Controller:
             "live": self.obs_streaming,
             "panic": self.panicking,
             "status": self._statuses_payload(),
+            "platforms": self.platforms_payload(),
             "studio": self._studio_payload(self.studio),
             "queue": self.queue_snapshot,
             "playlist": self.playlist_info,

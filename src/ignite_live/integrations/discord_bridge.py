@@ -2,11 +2,14 @@
 
 Discord allows about 5 webhook posts per 2 seconds, and a busy LIVE is far
 faster than that, so lines are batched: every ``flush_interval`` the queued
-lines are packed into as few messages as fit (2,000 characters each).
+lines are packed into embeds, as few messages as fit (4,096 characters per
+embed, 6,000 per message). "Went live" is an embed of its own, linking to the
+stream, with its preview picture when the platform has one.
 
 Chat text comes from strangers, so every post blocks mentions
-(``allowed_mentions``), escapes Discord markdown and link syntax, turns off
-link previews, and is sent silently so the channel isn't pinged constantly.
+(``allowed_mentions``), escapes Discord markdown and link syntax, and is sent
+silently so the channel isn't pinged constantly. Text in an embed never makes
+a link preview.
 The line format comes from the ``discord.*`` message templates; only the
 viewer-supplied values are escaped, so streamers can use markdown in theirs.
 Docs: https://discord.com/developers/docs/resources/webhook#execute-webhook
@@ -19,11 +22,21 @@ import logging
 import re
 from collections import deque
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Callable
 
 import aiohttp
 
-from ignite_live.core.events import ChatComment, ChatEvent, ChatFollow, ChatGift, ChatUser, ConnectionState, StatusChange
+from ignite_live.core.events import (
+    PLATFORMS,
+    ChatComment,
+    ChatEvent,
+    ChatFollow,
+    ChatGift,
+    ChatUser,
+    ConnectionState,
+    StatusChange,
+)
 from ignite_live.core.http import tls_session
 from ignite_live.core.templates import Texts
 
@@ -31,6 +44,11 @@ log = logging.getLogger(__name__)
 
 SOURCE = "discord"
 MAX_CONTENT = 2000
+MAX_DESCRIPTION = 4096  # One embed's text.
+MAX_EMBED_TEXT = 6000  # All the embeds of one message together.
+MAX_EMBEDS = 10
+CHAT_COLOR = 0x8B5CF6
+PLATFORM_COLORS = {"tiktok": 0xFE2C55, "twitch": 0x9146FF, "youtube": 0xFF0000}
 MAX_QUEUED_LINES = 400
 MAX_POSTS_PER_FLUSH = 2  # With a 2.5 s flush, stays well under 5 posts / 2 s.
 FLAG_SUPPRESS_EMBEDS = 1 << 2
@@ -108,6 +126,45 @@ def pack(lines: list[str], limit: int = MAX_CONTENT) -> list[str]:
     return messages
 
 
+def pack_embeds(lines: list[str]) -> list[list[str]]:
+    """Lines as embed texts, grouped into messages: each text within 4,096 characters, each message within 6,000."""
+    messages: list[list[str]] = []
+    embeds: list[str] = []
+    current, used = "", 0  # The embed being filled; the characters in this message's finished embeds.
+    for line in lines:
+        line = line[:MAX_DESCRIPTION]
+        grown = len(current) + 1 + len(line)
+        if current and grown <= MAX_DESCRIPTION and used + grown <= MAX_EMBED_TEXT:
+            current = f"{current}\n{line}"
+            continue
+        if current:
+            embeds.append(current)
+            used += len(current)
+        if used + len(line) > MAX_EMBED_TEXT or len(embeds) == MAX_EMBEDS:
+            messages.append(embeds)
+            embeds, used = [], 0
+        current = line
+    if current:
+        embeds.append(current)
+    if embeds:
+        messages.append(embeds)
+    return messages
+
+
+def live_embed(platform: str, creator: str, text: str, url: str, image: str = "") -> dict:
+    """The "went live" post: who, where, a link to the stream and, when there is one, its preview picture."""
+    embed = {
+        "title": f"{creator} is live on {PLATFORMS.get(platform, platform)}"[:256],
+        "url": url,
+        "description": text[:MAX_DESCRIPTION],
+        "color": PLATFORM_COLORS.get(platform, CHAT_COLOR),
+        "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    if image:
+        embed["image"] = {"url": image}
+    return embed
+
+
 class DiscordBridge:
     def __init__(
         self,
@@ -130,6 +187,7 @@ class DiscordBridge:
         self._flush_interval = flush_interval
         self._sleep = sleep
         self._lines: deque[str] = deque()
+        self._announcements: list[dict] = []  # "Went live" embeds, sent ahead of chat.
         self._dropped = 0
         self._session: aiohttp.ClientSession | None = None
         self._broken = False
@@ -150,6 +208,11 @@ class DiscordBridge:
             self._dropped += 1
         self._lines.append(line)
 
+    def announce(self, embed: dict) -> None:
+        """A "went live" embed (see live_embed), posted with the next flush, before the chat."""
+        if not self._broken:
+            self._announcements = [*self._announcements, embed][-len(PLATFORMS):]
+
     async def run(self) -> None:
         self._status(ConnectionState.CONNECTED, "Forwarding chat to Discord")
         try:
@@ -160,7 +223,16 @@ class DiscordBridge:
             await self.close()
 
     async def flush(self, max_posts: int = MAX_POSTS_PER_FLUSH) -> None:
-        if not self._lines and not self._dropped:
+        while self._announcements and max_posts > 0:
+            if not await self._post(embeds=[self._announcements[0]]):
+                return  # Kept for the next flush (or dropped with everything else if the webhook is gone).
+            self._announcements.pop(0)
+            max_posts -= 1
+        if self._broken:
+            self._announcements.clear()
+            self._lines.clear()
+            return
+        if (not self._lines and not self._dropped) or max_posts <= 0:
             return
         # Take the batch out first: chat keeps arriving while posts are in flight.
         lines = list(self._lines)
@@ -169,10 +241,10 @@ class DiscordBridge:
             lines.insert(0, f"*…{self._dropped} older lines skipped (Discord couldn't keep up)*")
             self._dropped = 0
         sent = 0
-        for message in pack(lines)[:max_posts]:
-            if not await self._post(message):
+        for texts in pack_embeds(lines)[:max_posts]:
+            if not await self._post(embeds=[{"description": text, "color": CHAT_COLOR} for text in texts]):
                 break
-            sent += message.count("\n") + 1
+            sent += sum(text.count("\n") + 1 for text in texts)
         if self._broken:
             self._lines.clear()
             return
@@ -197,16 +269,19 @@ class DiscordBridge:
         if self._on_status:
             self._on_status(StatusChange(SOURCE, state, detail))
 
-    async def _post(self, content: str, attempts: int = 4) -> bool:
+    async def _post(self, content: str = "", embeds: list[dict] | None = None, attempts: int = 4) -> bool:
+        """Plain text (no link previews) or embeds; always silent and never pinging anyone."""
         if self._session is None:
             self._session = tls_session(timeout=aiohttp.ClientTimeout(total=15))
         payload = {
-            "content": content,
             # Discord refuses webhook names containing "discord"; fall back rather than fail every post.
             "username": _webhook_name(self.texts.format("discord.name", creator=self.creator)),
             "allowed_mentions": {"parse": []},
-            "flags": FLAG_SUPPRESS_EMBEDS | FLAG_SUPPRESS_NOTIFICATIONS,
         }
+        if embeds:
+            payload.update(embeds=embeds, flags=FLAG_SUPPRESS_NOTIFICATIONS)
+        else:
+            payload.update(content=content, flags=FLAG_SUPPRESS_EMBEDS | FLAG_SUPPRESS_NOTIFICATIONS)
         for attempt in range(attempts):
             try:
                 async with self._session.post(self._url, json=payload) as response:

@@ -8,22 +8,20 @@ dynamic = ["version"]
 description = "One desktop app for TikTok LIVE: stream keys, OBS setup, chat, and chat-driven music."
 requires-python = ">=3.11"
 dependencies = [
-    "aiohttp>=3.10,<4",
+    "aiohttp>=3.14.5,<4",
 ]
 
 [project.optional-dependencies]
 desktop = [
-    "keyring>=25,<26",
-    # Installed from a pinned commit until IgniteLiveAPI is published to PyPI; then use "IgniteLiveAPI==x.y.z".
-    "IgniteLiveAPI @ git+https://github.com/sh1ftycode/IgniteLiveAPI.git@d9d53de7dc1b58e61ba33ea9a33af330359743c1",
+    "keyring>=25.7,<26",
     # Microsoft Edge voices for text to speech. Unofficial service: upgrade when Microsoft changes it.
-    "edge-tts>=7,<8",
+    "edge-tts>=7.4.2,<8",
 ]
 server = [
-    "cryptography>=43",
+    "cryptography>=51",
 ]
 build = [
-    "pyinstaller>=6.16,<7",
+    "pyinstaller>=6.22.3,<7",
 ]
 
 [project.scripts]

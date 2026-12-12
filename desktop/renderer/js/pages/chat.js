@@ -3,7 +3,6 @@ import { initials } from '../format.js';
 import { act, badge, button, card, dot, platformName, saveSetting, seg, statusKind, toast, toggle } from '../ui.js';
 import { createVirtualList } from '../virtual-list.js';
 
-export const ROW = 52;
 export const TEXT_SIZE = { min: 70, max: 200, step: 10 };
 const KIND_FILTERS = [['comments', 'Comments'], ['gifts', 'Gifts'], ['follows', 'Follows'], ['joins', 'Joins']];
 const PLATFORM_ROWS = [
@@ -11,7 +10,6 @@ const PLATFORM_ROWS = [
   ['twitch', 'Twitch', 'Twitch channel', 'twitch_channel'],
   ['youtube', 'YouTube', '@handle, channel or live link', 'youtube_channel'],
 ];
-const ACTIVE = ['connecting', 'connected', 'degraded'];
 
 /** The chat line as it is drawn: a profile picture (kept on this PC after the first download), who, and what. */
 export function renderRow(m, keywords, onMenu) {
@@ -96,13 +94,14 @@ export default function chat(ctx) {
   const paint = () => { raf = 0; const items = visible(); emptyEl.hidden = items.length > 0; if (vlist) vlist.setItems(items); };
   const schedule = () => { if (!raf) raf = requestAnimationFrame(paint); };
 
-  vlist = createVirtualList(list, { rowHeight: ROW, renderRow: (m) => renderRow(m, state.keywords, (event, row) => openMenu(event, row)),
+  vlist = createVirtualList(list, { renderRow: (m) => renderRow(m, state.keywords, (event, row) => openMenu(event, row)),
     onAway: (away) => { state.away = away; newer.hidden = !away; } });
 
   const keywordInput = h('input', { class: 'input', placeholder: 'Highlight words', style: { width: '260px' }, 'aria-label': 'Highlight words' });
   window.ignite.getPref('keywords').then((saved) => {
     state.keywords = Array.isArray(saved) ? saved : [];
     keywordInput.value = state.keywords.join(', ');
+    vlist.refresh();
     schedule();
   });
   window.ignite.getPref('chat_filter').then((saved) => {
@@ -112,6 +111,7 @@ export default function chat(ctx) {
   keywordInput.addEventListener('change', () => {
     state.keywords = keywordInput.value.split(',').map((k) => k.trim().toLowerCase()).filter(Boolean).slice(0, 30);
     window.ignite.setPref('keywords', state.keywords);
+    vlist.refresh();
     schedule();
   });
 
@@ -180,8 +180,10 @@ function sidePanel(state, schedule) {
     const input = h('input', { class: 'input', placeholder: hint, 'aria-label': `${title} channel`, spellcheck: 'false' });
     const status = h('div', { class: 'row' });
     const detail = h('div', { class: 'muted small' });
-    const actionBox = h('div', { class: 'row' });
-    rows[key] = { input, status, detail, actionBox, title, key };
+    const row = { input, status, detail, title, key, connected: false };
+    row.button = button({ label: 'Connect', small: true, onClick: () => toggleConnection(row) });
+    const actionBox = h('div', { class: 'row' }, input, row.button);
+    rows[key] = row;
     platformsBody.append(h('div', { class: 'stack' }, status, actionBox, detail));
   }
   const connectAll = button({ label: 'Connect all', icon: 'plug', small: true, onClick: () => connectEveryChat(rows) });
@@ -229,17 +231,17 @@ function paintPlatform(row, s) {
   const st = (s.status || {})[row.key] || { state: 'offline', detail: '' };
   replace(row.status, dot(statusKind(st.state)), h('b', null, row.title), h('span', { class: 'muted small' }, p.connected ? 'Connected' : 'Off'),
     p.live ? badge('Live', 'err') : null);
-  const connected = !!p.connected;
-  const toggleButton = button({ label: connected ? 'Disconnect' : 'Connect', small: true, onClick: () => toggleConnection(row, connected) });
-  replace(row.actionBox, row.input, toggleButton);
+  // Only the label changes: rebuilding the row would take the cursor out of the name you are typing.
+  row.connected = !!p.connected;
+  row.button.querySelector('span').textContent = row.connected ? 'Disconnect' : 'Connect';
   if (document.activeElement !== row.input && row.input.value !== (p.channel || '')) row.input.value = p.channel || '';
   const showDetail = (st.state === 'error' || st.state === 'degraded') && st.detail;
   row.detail.textContent = showDetail ? st.detail : '';
   row.detail.hidden = !showDetail;
 }
 
-async function toggleConnection(row, connected) {
-  if (connected) return act(() => window.ignite.command('disconnect_chat', { platform: row.key }));
+async function toggleConnection(row) {
+  if (row.connected) return act(() => window.ignite.command('disconnect_chat', { platform: row.key }));
   const name = row.input.value.trim().replace(/^@/, row.key === 'youtube' ? '@' : '');
   if (!name) { toast(`Enter your ${row.title} name first.`, 'error'); return null; }
   return act(() => window.ignite.call('connect_platform', { platform: row.key, name }));

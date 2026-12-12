@@ -1,38 +1,38 @@
-// A list that only keeps the rows you can see in the page. For chat and logs: thousands of rows cost the same as a screenful.
-
-/** Which rows to draw: from `first` up to (not including) `last`, with `overscan` extra above and below. */
-export function visibleRange({ scrollTop, viewport, rowHeight, count, overscan = 6 }) {
-  const first = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
-  const last = Math.min(count, Math.ceil((scrollTop + viewport) / rowHeight) + overscan);
-  return { first, last };
-}
+// The chat list. Each row is built once and kept: a new message adds one row, an old one leaves, and the rest are
+// left alone, so rows never flash or replay their animation, and long messages take the height they need.
+// The store keeps at most CHAT_KEPT lines, and rows off screen skip layout and paint (content-visibility in app.css).
 
 export function atBottom({ scrollTop, viewport, total }, slack = 24) {
   return total - (scrollTop + viewport) <= slack;
 }
 
 /**
- * Mounts a virtual list into `container` (which must scroll). `renderRow(item, index)` returns an element.
+ * Mounts the list into `container` (which must scroll). `renderRow(item)` returns an element; items are kept by
+ * identity, so pass the same objects again (the store's chat lines) and only new ones are drawn.
  * Follows new rows while the reader is at the bottom; once they scroll up, it stays put and `onAway(true)` fires.
  */
-export function createVirtualList(container, { rowHeight, renderRow, onAway = () => {} }) {
-  const spacer = document.createElement('div');
-  spacer.className = 'spacer';
+export function createVirtualList(container, { renderRow, onAway = () => {} }) {
   const rows = document.createElement('div');
   rows.className = 'rows';
-  container.append(spacer, rows);
+  container.append(rows);
   let items = [];
+  let drawn = new Map(); // item -> its row
   let pinned = true;
   let frame = 0;
 
   function draw() {
     frame = 0;
-    const range = visibleRange({ scrollTop: container.scrollTop, viewport: container.clientHeight, rowHeight, count: items.length });
-    spacer.style.height = `${items.length * rowHeight}px`;
-    rows.style.transform = `translateY(${range.first * rowHeight}px)`;
-    const fragment = document.createDocumentFragment();
-    for (let i = range.first; i < range.last; i += 1) fragment.append(renderRow(items[i], i));
-    rows.replaceChildren(fragment);
+    const next = new Map();
+    for (const item of items) next.set(item, drawn.get(item) || renderRow(item));
+    for (const [item, row] of drawn) if (!next.has(item)) row.remove();
+    // Rows that stay are never moved (moving one would replay its animation): new ones go in where they belong.
+    let cursor = rows.firstChild;
+    for (const row of next.values()) {
+      if (row === cursor) cursor = cursor.nextSibling;
+      else rows.insertBefore(row, cursor);
+    }
+    drawn = next;
+    if (pinned) container.scrollTop = container.scrollHeight;
   }
 
   function schedule() {
@@ -40,35 +40,37 @@ export function createVirtualList(container, { rowHeight, renderRow, onAway = ()
   }
 
   function onScroll() {
-    const nowPinned = atBottom({ scrollTop: container.scrollTop, viewport: container.clientHeight, total: items.length * rowHeight });
+    const nowPinned = atBottom({ scrollTop: container.scrollTop, viewport: container.clientHeight, total: container.scrollHeight });
     if (nowPinned !== pinned) {
       pinned = nowPinned;
       onAway(!pinned);
     }
-    schedule();
   }
 
   container.addEventListener('scroll', onScroll, { passive: true });
-  const resize = new ResizeObserver(schedule);
+  const resize = new ResizeObserver(() => { if (pinned) container.scrollTop = container.scrollHeight; });
   resize.observe(container);
 
   return {
     setItems(next) {
       items = next;
-      if (pinned) container.scrollTop = items.length * rowHeight;
+      schedule();
+    },
+    /** Draws every row again (when what a row shows changed, like the highlighted words). */
+    refresh() {
+      for (const row of drawn.values()) row.remove();
+      drawn = new Map();
       schedule();
     },
     toBottom() {
       pinned = true;
       onAway(false);
-      container.scrollTop = items.length * rowHeight;
-      schedule();
+      container.scrollTop = container.scrollHeight;
     },
     destroy() {
       cancelAnimationFrame(frame);
       container.removeEventListener('scroll', onScroll);
       resize.disconnect();
-      spacer.remove();
       rows.remove();
     },
   };

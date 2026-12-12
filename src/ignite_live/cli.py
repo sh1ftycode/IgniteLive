@@ -46,6 +46,7 @@ def streamlabs_login(argv: list[str] | None = None) -> int:
         return 130
     print(f"Signed in as @{info.username} · application: {info.application_status} · can go LIVE: {'yes' if info.can_be_live else 'no'}")
 
+    keychain.prepare()
     saved = keychain.save(keychain.STREAMLABS_TOKEN, token)
     if saved:
         print("Saved to your keychain. Start Ignite (or restart it) and it'll be signed in.")

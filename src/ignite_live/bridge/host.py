@@ -68,6 +68,7 @@ def main() -> int:
         log.error("The interface did not give a secret; refusing to start the bridge")
         return 2
     main_thread.bind()  # Calls from other threads now wait for the loop below.
+    keychain.prepare()
     log.info("Ignite %s starting without a window (%s, keychain: %s)", __version__, sys.platform, keychain.backend_name())
     if backup_settings(settings.default_path()):
         log.info("Saved a copy of your settings before the new interface's first start")

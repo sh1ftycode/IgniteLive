@@ -236,11 +236,7 @@ class Bridge:
             "audience": c._relay_snapshot()["audience"],  # noqa: SLF001
             "reports": c._reports,  # noqa: SLF001
             "game": c.games.snapshot(),
-            "platforms": {key_: {"name": name, "live": c.live.get(key_, False),
-                                 "connected": c.chat_connected(key_), "channel": getattr(s, field)}
-                          for key_, name in PLATFORMS.items()
-                          for field in [{"tiktok": "tiktok_username", "twitch": "twitch_channel",
-                                         "youtube": "youtube_channel"}[key_]]},
+            "platforms": c.platforms_payload(),
             "streamlabs": {"username": account.username, "status": account.application_status,
                            "can_be_live": account.can_be_live} if account else None,
             "key": {"present": key is not None, "expires_at": key.expires_at if key else None},

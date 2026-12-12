@@ -5,6 +5,34 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 2.0.4
+
+### New
+
+- **TikTok chat runs on TikTok-Live-Connector.** Ignite reads TikTok chat with
+  [TikTok-Live-Connector](https://github.com/zerodytrash/TikTok-Live-Connector) 2.6.0, inside the app.
+- **The "is LIVE" post on Discord shows your stream.** It is an embed with the LIVE's title, its cover picture and a
+  link. TikTok uses the LIVE's own title and cover.
+- **Chat on Discord comes as embeds.** Several lines go in one message, and they no longer ping anyone.
+- **The web dashboard looks like the app.** Same sidebar, top bar, pages and footer. It shows which chats are
+  connected and the LIVE's title.
+
+### Changed
+
+- **Ignite starts faster.** The start-up screen is shorter, and the updater and each page load once the window is up.
+- **Electron 45.7.0.**
+
+### Fixed
+
+- **Pages no longer refresh while you look at them.** A page plays its opening animation once, not on every update,
+  and an update that changes nothing redraws nothing.
+- **Chat connections stay shown.** Each platform shows Connected as soon as Ignite reads its chat, and stays that way
+  until it stops.
+- **No more false "is LIVE" posts on Discord.** A LIVE is announced once, even after Ignite restarts, and never for
+  test events.
+- **Signing in works on Linux desktops without a keychain running** (Hyprland, Sway). Ignite starts KWallet's
+  keychain itself. The first time, KWallet asks you to create a wallet.
+
 ## 2.0.3
 
 ### New

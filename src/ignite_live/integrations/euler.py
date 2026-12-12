@@ -31,7 +31,7 @@ The wire form (``normalize``) is small and only carries what Ignite uses::
 
     user: {"id": uniqueId, "name": nickname, "avatar": url, "mod", "follower", "host", "sub": bools}
 
-Unlike IgniteLiveAPI, Euler's service may run inside a hosted server, so the
+Unlike tiktok-live-connector (AGPL, desktop only), Euler's service may run inside a hosted server, so the
 Ignite server can read TikTok chat for its accounts.
 """
 
@@ -319,7 +319,7 @@ class EulerChat:
     """Keeps one creator's LIVE chat connected through Euler Stream until stopped (``run()`` / ``stop()``,
     like TikTokChat). ``server``: (Ignite server URL, its token) to go through the server; else ``api_key``.
 
-    ``fallback``: a reader to use instead (IgniteLiveAPI) when the server doesn't read TikTok chat (404) or has
+    ``fallback``: a reader to use instead (TikTokChat) when the server doesn't read TikTok chat (404) or has
     no Euler key: then this hands over to it for good.
     """
 
@@ -366,6 +366,15 @@ class EulerChat:
     @property
     def via_server(self) -> bool:
         return self._server is not None
+
+    @property
+    def live_title(self) -> str:
+        """The LIVE's title and cover, when the reader handed over to knows them (for Discord's "went live")."""
+        return str(getattr(self._handed_over, "live_title", "") or "")
+
+    @property
+    def live_picture(self) -> str:
+        return str(getattr(self._handed_over, "live_picture", "") or "")
 
     def _status(self, state: ConnectionState, detail: str = "") -> None:
         self._on_status(StatusChange(SOURCE, state, detail))

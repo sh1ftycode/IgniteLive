@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore, CHAT_KEPT } from '../renderer/js/store.js';
 import { label, ago, duration, initials } from '../renderer/js/format.js';
-import { visibleRange, atBottom } from '../renderer/js/virtual-list.js';
+import { atBottom } from '../renderer/js/virtual-list.js';
 import { matches } from '../renderer/js/palette.js';
 import { matchesKeyword } from '../renderer/js/pages/chat.js';
 import { groupOf, listed } from '../renderer/js/pages/preferences.js';
@@ -53,6 +53,21 @@ test('chat history is bounded so long streams do not grow memory', () => {
   assert.equal(store.state.chat.length, 0);
 });
 
+test('the same state again redraws nothing', async () => {
+  const store = createStore();
+  const seen = [];
+  store.watch(['settings', 'status', 'live'], (_state, changed) => { seen.push([...changed].sort()); });
+  store.apply({ t: 'state', d: { live: false, settings: { a: 1 }, status: { obs: { state: 'connected' } } } });
+  await Promise.resolve();
+  store.apply({ t: 'state', d: { live: false, settings: { a: 1 }, status: { obs: { state: 'connected' } } } });
+  store.apply({ t: 'patch', k: 'status', d: { obs: { state: 'connected' } } });
+  await Promise.resolve();
+  assert.equal(seen.length, 1);
+  store.apply({ t: 'state', d: { live: false, settings: { a: 2 }, status: { obs: { state: 'connected' } } } });
+  await Promise.resolve();
+  assert.deepEqual(seen[1], ['settings', 'updatedAt']);
+});
+
 test('unsubscribed watchers are not called', async () => {
   const store = createStore();
   let calls = 0;
@@ -63,11 +78,7 @@ test('unsubscribed watchers are not called', async () => {
   assert.equal(calls, 0);
 });
 
-test('the virtual list draws only what is visible', () => {
-  const r = visibleRange({ scrollTop: 5200, viewport: 400, rowHeight: 52, count: 100000, overscan: 6 });
-  assert.ok(r.last - r.first <= 20, `${r.last - r.first} rows`);
-  assert.equal(r.first, 94);
-  assert.deepEqual(visibleRange({ scrollTop: 0, viewport: 400, rowHeight: 52, count: 3 }), { first: 0, last: 3 });
+test('the chat list knows when you are reading the latest lines', () => {
   assert.ok(atBottom({ scrollTop: 600, viewport: 400, total: 1000 }));
   assert.equal(atBottom({ scrollTop: 100, viewport: 400, total: 1000 }), false);
 });

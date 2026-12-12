@@ -34,18 +34,28 @@ export function createStore() {
     });
   }
 
+  /**
+   * Sets `key` and says whether it really changed. The core resends the whole state when any part of it changes, so
+   * without this every page would redraw for values that are the same as before.
+   */
+  function set(key, value) {
+    if (key in state && same(state[key], value)) return false;
+    state[key] = value;
+    return true;
+  }
+
   function apply(message) {
     switch (message.t) {
       case 'state': {
-        const keys = Object.keys(message.d);
-        for (const key of keys) state[key] = message.d[key];
+        const keys = Object.keys(message.d).filter((key) => set(key, message.d[key]));
+        const first = !state.ready;
         state.ready = true;
         state.updatedAt = Date.now();
-        notify([...keys, 'ready', 'updatedAt']);
+        notify(first ? [...keys, 'ready', 'updatedAt'] : [...keys, 'updatedAt']);
         break;
       }
       case 'patch':
-        state[message.k] = message.d;
+        if (!set(message.k, message.d)) break;
         state.updatedAt = Date.now();
         notify([message.k]);
         break;
@@ -96,4 +106,15 @@ export function createStore() {
       return () => watchers.delete(watcher);
     },
   };
+}
+
+/** The same data, compared by value (the core sends plain JSON). */
+function same(a, b) {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
 }

@@ -1,43 +1,27 @@
-"""TikTok LIVE chat adapter. The only module that imports IgniteLiveAPI.
+"""TikTok LIVE chat, read by the desktop app with tiktok-live-connector (desktop/main/tiktok.js).
 
-IgniteLiveAPI (derived from TikTokLive) is an unofficial, reverse-engineered client. Each connection asks
-the Euler Stream signing service for a signed WebSocket URL, which is rate
-limited. This adapter owns reconnection and turns library payloads into
-``ignite_live.core.events`` types.
+The Electron app runs a loopback service and hands its address and secret to this core
+(``IGNITE_TIKTOK_URL``, ``IGNITE_TIKTOK_TOKEN``). Each request reads one creator's chat as
+one JSON message per line, until the LIVE ends or the connection drops. This adapter owns
+reconnection, the statuses, and turning those messages into ``ignite_live.core.events`` types.
 
-Licensing: IgniteLiveAPI's modified AGPL permits importing it into this desktop
-app, but not running it inside a hosted service (its section 19). Keep this
-module out of ``ignite_live.server``.
+Each connection asks the Euler Stream signing service for a signed WebSocket URL, which is
+rate limited: the service says so, and this waits as long as it is told.
+
+Licensing: tiktok-live-connector is AGPL-3.0. Keep TikTok reading in the desktop app, out of
+``ignite_live.server``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import os
 import time
 from typing import Any, Callable
 
-from IgniteLiveAPI import IgniteLiveClient
-from IgniteLiveAPI.client.errors import (
-    AgeRestrictedError,
-    SignAPIError,
-    SignatureRateLimitError,
-    UserNotFoundError,
-    UserOfflineError,
-    WebcastBlockedError,
-)
-from IgniteLiveAPI.client.web.web_settings import WebDefaults
-from IgniteLiveAPI.events import (
-    CommentEvent,
-    ConnectEvent,
-    FollowEvent,
-    GiftEvent,
-    JoinEvent,
-    LikeEvent,
-    LiveEndEvent,
-    RoomUserSeqEvent,
-    ShareEvent,
-)
+import aiohttp
 
 from ignite_live.core.backoff import MAX_BACKOFF_SECONDS, backoff_delay  # noqa: F401 (re-exported)
 from ignite_live.core.events import (
@@ -55,18 +39,26 @@ from ignite_live.core.events import (
     StatusChange,
     ViewerCount,
 )
-from ignite_live.core.http import tls_context
+from ignite_live.core.http import tls_session
 
 log = logging.getLogger(__name__)
 
 SOURCE = "tiktok"
 OFFLINE_POLL_SECONDS = 60.0
-ROOM_INFO_SECONDS = 300.0  # The follower count is read from the room's details this often.
 LIVE_CONFIRM_S = 8.0  # A chat that stays connected this long is a LIVE. TikTok also connects to offline rooms.
+READ_TIMEOUT_S = 45.0  # The service sends something every 15 s; silence this long means the stream is stuck.
+SERVICE_URL_ENV = "IGNITE_TIKTOK_URL"
+SERVICE_TOKEN_ENV = "IGNITE_TIKTOK_TOKEN"
+
+
+def service_from_env() -> tuple[str, str] | None:
+    """The desktop app's TikTok service: (address, secret), or None when this core runs without the app."""
+    url, token = os.environ.get(SERVICE_URL_ENV, ""), os.environ.get(SERVICE_TOKEN_ENV, "")
+    return (url.rstrip("/"), token) if url.startswith("http://127.0.0.1:") and token else None
 
 
 def _count(value: Any) -> int | None:
-    """A non-negative count from a payload field, or None when it's missing or not a number."""
+    """A non-negative count, or None when it's missing or not a number."""
     try:
         number = int(value)
     except (TypeError, ValueError):
@@ -74,68 +66,63 @@ def _count(value: Any) -> int | None:
     return number if number >= 0 else None
 
 
-def room_stats(info: Any) -> ChannelStats | None:
-    """Followers and likes from TikTok's room details (undocumented: every field is optional)."""
-    if not isinstance(info, dict):
-        return None
-    owner = info.get("owner") if isinstance(info.get("owner"), dict) else {}
-    follow = owner.get("follow_info") if isinstance(owner.get("follow_info"), dict) else {}
-    stats = info.get("stats") if isinstance(info.get("stats"), dict) else {}
-    followers = _count(follow.get("follower_count"))
-    likes = _count(stats.get("like_count"))
-    if likes is None:
-        likes = _count(info.get("like_count"))
-    if followers is None and likes is None:
-        return None
-    return ChannelStats(SOURCE, followers=followers, likes=likes)
-
-
-def rate_limit_delay(error: SignatureRateLimitError, now: float) -> float:
-    """Seconds until the signing service accepts requests again.
-
-    Uses ``reset_time``: upstream's ``retry_after`` reads ``RateLimit-Remaining``,
-    which is a request count, not a duration.
-    """
-    try:
-        reset = float(error.reset_time)
-    except (AssertionError, KeyError, TypeError, ValueError):
+def rate_limit_delay(retry_after_ms: Any) -> float:
+    """Seconds until the signing service accepts requests again (it says how long, in milliseconds)."""
+    ms = _count(retry_after_ms)
+    if not ms:
         return OFFLINE_POLL_SECONDS
-    # Accept both a unix timestamp and a delta in seconds.
-    delay = reset - now if reset > 1_000_000_000 else reset
-    return min(max(delay, 5.0), 3600.0)
+    return min(max(ms / 1000, 5.0), 3600.0)
 
 
-def _milliseconds(stamp: int) -> int:
-    """A chat timestamp in milliseconds. Seconds are accepted too: a unit mix-up must not drop every comment."""
-    return stamp * 1000 if 0 < stamp < 10**11 else stamp
-
-
-def _image_url(image: Any) -> str:
-    """First URL of a TikTok ImageModel, or "" (payloads often omit images)."""
-    urls = getattr(image, "url_list", None) or []
-    return str(urls[0]) if urls else ""
-
-
-def _user(raw: Any, identity: Any = None) -> ChatUser:
-    unique_id = str(getattr(raw, "unique_id", "") or getattr(raw, "display_id", "") or "")
+def _user(raw: Any) -> ChatUser:
+    r = raw if isinstance(raw, dict) else {}
+    unique_id = str(r.get("id") or "")[:64]
     return ChatUser(
         unique_id=unique_id,
-        nickname=str(getattr(raw, "nickname", "") or unique_id),
-        is_moderator=bool(getattr(identity, "is_moderator_of_anchor", False)),
-        is_follower=bool(getattr(identity, "is_follower_of_anchor", False)),
-        is_host=bool(getattr(identity, "is_anchor", False)),
-        avatar_url=_image_url(getattr(raw, "avatar_thumb", None)),
+        nickname=str(r.get("name") or unique_id)[:64],
+        is_moderator=bool(r.get("mod")),
+        is_follower=bool(r.get("follower")),
+        is_host=bool(r.get("host")),
+        avatar_url=str(r.get("avatar") or ""),
+        user_id=str(r.get("uid") or ""),
     )
+
+
+def events_from(message: dict, now_ms: int) -> list[ChatEvent]:
+    """The events in one message from the service (most hold one; a like also carries the stream's total)."""
+    kind = message.get("t")
+    if kind == "comment":
+        text = str(message.get("text") or "")
+        return [ChatComment(_user(message.get("user")), text, _count(message.get("at")) or now_ms)] if text else []
+    if kind == "gift":
+        return [ChatGift(_user(message.get("user")), str(message.get("gift") or "a gift"),
+                         _count(message.get("count")) or 1, str(message.get("image") or ""),
+                         _count(message.get("diamonds")) or 0, streaking=bool(message.get("streaking")))]
+    if kind == "follow":
+        return [ChatFollow(_user(message.get("user")))]
+    if kind == "share":
+        return [ChatShare(_user(message.get("user")))]
+    if kind == "join":
+        user = _user(message.get("user"))
+        return [ChatJoin(user)] if user.unique_id else []
+    if kind == "like":
+        out: list[ChatEvent] = []
+        count = _count(message.get("count"))
+        if count:
+            out.append(ChatLike(_user(message.get("user")), count))
+        return out
+    if kind == "viewers":
+        return [ViewerCount(_count(message.get("count")) or 0)]
+    if kind == "stats":
+        followers, likes = _count(message.get("followers")), _count(message.get("likes"))
+        return [ChannelStats(SOURCE, followers=followers, likes=likes)] if followers is not None or likes is not None else []
+    return []
 
 
 class TikTokChat:
     """Keeps one creator's LIVE chat connected until stopped.
 
-    Run ``await chat.run()`` as a task and end it with ``await chat.stop()``.
-    Prefer ``stop()``. Cancelling the task is also safe with the pinned IgniteLiveAPI: it
-    disconnects cleanly and re-raises ``CancelledError``. (TikTokLive 7, which this used to
-    run on, called ``loop.run_until_complete()`` inside the running loop there, which
-    raised and then cancelled every other task on the loop.)
+    Run ``await chat.run()`` as a task and end it with ``await chat.stop()`` (cancelling is safe too).
     """
 
     def __init__(
@@ -144,7 +131,7 @@ class TikTokChat:
         on_event: Callable[[ChatEvent], None],
         on_status: Callable[[StatusChange], None],
         sign_api_key: str | None = None,
-        client_factory: Callable[[str], Any] | None = None,
+        service: tuple[str, str] | None = None,
         sleep: Callable[[float], Any] = asyncio.sleep,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -153,28 +140,30 @@ class TikTokChat:
             raise ValueError("Enter a TikTok username.")
         self._on_event = on_event
         self._on_status = on_status
-        if sign_api_key:
-            WebDefaults.tiktok_sign_api_key = sign_api_key
-        self._client_factory = client_factory or (lambda uid: IgniteLiveClient(unique_id=uid, ws_kwargs={"ssl": tls_context()}))
+        self._sign_api_key = sign_api_key or ""
+        self._service = service or service_from_env()
         self._sleep = sleep
         self._clock = clock
-        self._connected_at_ms = 0
-        self._client: Any = None
         self._stopping = False
-        self._room_task: asyncio.Task | None = None
+        self._wake = asyncio.Event()
+        self._response: aiohttp.ClientResponse | None = None
+        self._connected_at_ms = 0
         self._likes = -1  # The stream's like total as last reported, so it's sent on only when it changes.
         self._live = False  # Whether the room is confirmed live (sent as LiveStatus, never from the connection alone).
-        self._connecting = False
         self._confirm: asyncio.Task | None = None
+        # The LIVE being read, for Discord's "went live" post: its title and cover picture ("" when not known).
+        self.live_title = ""
+        self.live_picture = ""
 
     def _status(self, state: ConnectionState, detail: str = "") -> None:
         self._on_status(StatusChange(SOURCE, state, detail))
 
     async def stop(self) -> None:
-        """Disconnect gracefully; ``run()`` then returns on its own."""
+        """Disconnect; ``run()`` then returns on its own."""
         self._stopping = True
-        if self._client is not None:
-            await self._quietly_disconnect(self._client)
+        self._wake.set()
+        if self._response is not None:
+            self._response.close()
 
     def _set_live(self, live: bool) -> None:
         """Tell the app whether the room is live. Only a change is sent."""
@@ -185,10 +174,20 @@ class TikTokChat:
             self._live = live
             self._on_event(LiveStatus(SOURCE, live))
 
-    async def _confirm_live(self, client: Any) -> None:
+    async def _confirm_live(self) -> None:
         await asyncio.sleep(LIVE_CONFIRM_S)
-        if self._connecting and not self._stopping and self._client is client:
+        if not self._stopping:
             self._set_live(True)
+
+    async def _wait(self, seconds: float) -> None:
+        """Sleep, but wake early when stopped."""
+        if self._sleep is not asyncio.sleep:  # Tests.
+            await self._sleep(seconds)
+            return
+        try:
+            await asyncio.wait_for(self._wake.wait(), seconds)
+        except asyncio.TimeoutError:
+            pass
 
     async def run(self) -> None:
         try:
@@ -197,165 +196,122 @@ class TikTokChat:
             self._set_live(False)
 
     async def _run(self) -> None:
+        if self._service is None:
+            self._status(ConnectionState.ERROR, "TikTok chat is read by the Ignite app. Open Ignite to read it.")
+            return
         attempt = 0
-        while not self._stopping:
-            client = self._client = self._client_factory(self.unique_id)
-            self._register(client)
-            self._status(ConnectionState.CONNECTING, f"Connecting to {self.unique_id}…")
-            self._connecting = True
-            try:
-                await client.connect(fetch_live_check=True)
-                if self._stopping:
-                    break
-                attempt = 0
-                delay = OFFLINE_POLL_SECONDS
-                self._status(ConnectionState.DEGRADED, f"{self.unique_id} ended the LIVE. Waiting for the next one.")
-            except UserOfflineError:
-                attempt = 0
-                delay = OFFLINE_POLL_SECONDS
-                self._status(ConnectionState.DEGRADED, f"{self.unique_id} is not live. Checking again in 60s.")
-            except UserNotFoundError:
-                # TikTok also answers this when it blocks the page for a moment, so keep checking instead of giving up.
-                attempt = 0
-                delay = OFFLINE_POLL_SECONDS
-                self._status(ConnectionState.DEGRADED, f"TikTok has no LIVE for {self.unique_id} yet. Checking again in 60s.")
-            except AgeRestrictedError:
-                self._status(ConnectionState.ERROR, "This LIVE is age-restricted and can't be read anonymously.")
-                return
-            except SignatureRateLimitError as error:
-                delay = rate_limit_delay(error, self._clock())
-                self._status(ConnectionState.DEGRADED, f"Chat signing is rate limited. Retrying in {int(delay)}s.")
-            except (SignAPIError, WebcastBlockedError):
-                attempt += 1
-                delay = backoff_delay(attempt)
-                self._status(ConnectionState.DEGRADED, f"TikTok or the signing service refused the connection. Retrying in {int(delay)}s.")
-            except asyncio.CancelledError:
-                await self._quietly_disconnect(client)
-                self._status(ConnectionState.OFFLINE)
-                raise
-            except Exception:
-                task = asyncio.current_task()
-                if self._stopping or (task is not None and task.cancelling()):
-                    # Older libraries turned a cancellation into a RuntimeError; never retry then.
-                    await self._quietly_disconnect(client)
-                    self._status(ConnectionState.OFFLINE)
+        delay: float | None = 0.0
+        session = tls_session(timeout=aiohttp.ClientTimeout(total=None, sock_connect=10, sock_read=READ_TIMEOUT_S))
+        try:
+            while not self._stopping:
+                self._status(ConnectionState.CONNECTING, f"Connecting to {self.unique_id}…")
+                try:
+                    delay, attempt = await self._read(session, attempt)
+                except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as error:
                     if self._stopping:
-                        return
-                    raise asyncio.CancelledError from None
-                log.warning("Chat connection failed", exc_info=True)
-                attempt += 1
-                delay = backoff_delay(attempt)
-                self._status(ConnectionState.DEGRADED, f"Chat connection lost. Retrying in {int(delay)}s.")
-            self._connecting = False
-            self._set_live(False)
-            self._stop_room_info()
-            await self._quietly_disconnect(client)
-            if self._stopping:
-                break
-            await self._sleep(delay)
-        self._stop_room_info()
-        self._client = None
+                        break
+                    log.warning("TikTok chat connection failed: %s", type(error).__name__)
+                    attempt += 1
+                    delay = backoff_delay(attempt)
+                    self._status(ConnectionState.DEGRADED, f"Chat connection lost. Retrying in {int(delay)}s.")
+                finally:
+                    self._response = None
+                    self._set_live(False)
+                    self.live_title = self.live_picture = ""
+                if delay is None or self._stopping:
+                    break
+                await self._wait(delay)
+        finally:
+            await session.close()
+        if not self._stopping and delay is None:
+            return  # Gave up (a wrong name): the error stays shown.
         self._status(ConnectionState.OFFLINE)
 
-    def _stop_room_info(self) -> None:
-        if self._room_task is not None:
-            self._room_task.cancel()  # Our own task (plain HTTP), safe to cancel: not the library's connection.
-            self._room_task = None
+    async def _read(self, session: aiohttp.ClientSession, attempt: int) -> tuple[float | None, int]:
+        """One connection, read until it ends. Returns the wait before the next (None: don't try again)."""
+        url, token = self._service
+        async with session.post(f"{url}/tiktok/chat", headers={"Authorization": f"Bearer {token}"},
+                                json={"user": self.unique_id, "signApiKey": self._sign_api_key}) as response:
+            if response.status != 200:
+                raise aiohttp.ClientResponseError(response.request_info, (), status=response.status)
+            self._response = response
+            async for raw in response.content:
+                if self._stopping:
+                    return 0.0, attempt
+                try:
+                    message = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(message, dict):
+                    continue
+                ending = self._handle(message, attempt)
+                if ending is not None:
+                    return ending
+        if self._stopping:
+            return 0.0, attempt
+        attempt += 1  # Closed without saying why: the app is going, or the service restarted.
+        delay = backoff_delay(attempt)
+        self._status(ConnectionState.DEGRADED, f"Chat connection lost. Retrying in {int(delay)}s.")
+        return delay, attempt
 
-    async def _watch_room_info(self, client: Any) -> None:
-        """Follower count (and the like total so far) from the room's details. Optional: TikTok refuses it
-        for age-restricted streams, and then the numbers are simply left out."""
-        while not self._stopping and self._client is client:
-            try:
-                stats = room_stats(await client.web.fetch_room_info())
-            except asyncio.CancelledError:
-                raise
-            except Exception as error:  # Unofficial API: any failure just means no follower count.
-                log.info("TikTok room details unavailable: %s", type(error).__name__)
-                return
-            if stats is not None and self._client is client:
-                self._on_event(stats)
-            await asyncio.sleep(ROOM_INFO_SECONDS)
+    def _handle(self, message: dict, attempt: int) -> tuple[float | None, int] | None:
+        """One message. Returns (wait, attempt) when it ends the connection."""
+        kind = message.get("t")
+        if kind == "connected":
+            room = message.get("room") if isinstance(message.get("room"), dict) else {}
+            self.live_title = str(room.get("title") or "")[:200]
+            self.live_picture = str(room.get("cover") or "")
+            self._connected_at_ms = int(self._clock() * 1000)
+            self._likes = -1
+            self._status(ConnectionState.CONNECTED, f"Reading chat for {self.unique_id}")
+            if self._confirm is not None:
+                self._confirm.cancel()
+            self._confirm = asyncio.get_running_loop().create_task(self._confirm_live())
+            for event in events_from({**room, "t": "stats"}, self._connected_at_ms):
+                self._on_event(event)
+            return None
+        if kind == "end":
+            if message.get("reason") == "ended":
+                self._status(ConnectionState.DEGRADED, f"{self.unique_id} ended the LIVE. Waiting for the next one.")
+                return OFFLINE_POLL_SECONDS, 0
+            attempt += 1
+            delay = backoff_delay(attempt)
+            self._status(ConnectionState.DEGRADED, f"Chat connection lost. Retrying in {int(delay)}s.")
+            return delay, attempt
+        if kind == "error":
+            return self._failed(message, attempt)
+        if kind == "comment":
+            at = _count(message.get("at")) or 0
+            if at and at < self._connected_at_ms - 5000:  # Said before this connection: commands must not rerun.
+                log.info("Skipped a TikTok comment from before this connection (%s)", self.unique_id)
+                return None
+        if kind == "like":
+            total = _count(message.get("total"))
+            if total and total != self._likes:  # The stream's running total, for the stats row.
+                self._likes = total
+                self._on_event(ChannelStats(SOURCE, likes=total))
+        for event in events_from(message, int(self._clock() * 1000)):
+            self._on_event(event)
+        return None
 
-    @staticmethod
-    async def _quietly_disconnect(client: Any) -> None:
-        try:
-            if getattr(client, "connected", False):
-                await client.disconnect()
-        except Exception:
-            pass
-
-    def _register(self, client: Any) -> None:
-        client.add_listener(ConnectEvent, self._handle_connect)
-        client.add_listener(CommentEvent, self._handle_comment)
-        client.add_listener(GiftEvent, self._handle_gift)
-        client.add_listener(FollowEvent, self._handle_follow)
-        client.add_listener(LikeEvent, self._handle_like)
-        client.add_listener(ShareEvent, self._handle_share)
-        client.add_listener(JoinEvent, self._handle_join)
-        client.add_listener(RoomUserSeqEvent, self._handle_viewers)
-        client.add_listener(LiveEndEvent, self._handle_live_end)
-
-    async def _handle_connect(self, _event: Any) -> None:
-        if self._stopping:  # stop() ran while this connection was being set up.
-            asyncio.get_running_loop().create_task(self._quietly_disconnect(self._client))
-            return
-        self._connected_at_ms = int(self._clock() * 1000)
-        self._status(ConnectionState.CONNECTED, f"Reading chat for {self.unique_id}")
-        if self._confirm is not None:
-            self._confirm.cancel()
-        self._confirm = asyncio.get_running_loop().create_task(self._confirm_live(self._client))
-        self._likes = -1
-        self._stop_room_info()
-        if getattr(self._client, "web", None) is not None:
-            self._room_task = asyncio.get_running_loop().create_task(self._watch_room_info(self._client))
-
-    async def _handle_comment(self, event: Any) -> None:
-        created = _milliseconds(int(getattr(getattr(event, "common", None), "create_time", 0) or 0))
-        if created and created < self._connected_at_ms:
-            log.info("Skipped a TikTok comment from before this connection (%s)", self.unique_id)
-            return
-        text = str(getattr(event, "content", "") or "")
-        if text:
-            user = _user(event.user, getattr(event, "user_identity", None))
-            self._on_event(ChatComment(user, text, created or int(self._clock() * 1000)))
-
-    async def _handle_gift(self, event: Any) -> None:
-        self._on_event(
-            ChatGift(
-                _user(event.user, getattr(event, "user_identity", None)),
-                str(event.gift.name),
-                int(event.repeat_count or 1),
-                _image_url(getattr(event.gift, "image", None)),
-                int(getattr(event.gift, "diamond_count", 0) or 0),
-                streaking=bool(event.gift.streakable and event.streaking),
-            )
-        )
-
-    async def _handle_follow(self, event: Any) -> None:
-        self._on_event(ChatFollow(_user(event.user)))
-
-    async def _handle_like(self, event: Any) -> None:
-        count = int(getattr(event, "count", 0) or 0)
-        if count > 0:
-            self._on_event(ChatLike(_user(event.user), count))
-        total = _count(getattr(event, "total", None))
-        if total and total != self._likes:  # The stream's running total, for the stats row.
-            self._likes = total
-            self._on_event(ChannelStats(SOURCE, likes=total))
-
-    async def _handle_share(self, event: Any) -> None:
-        self._on_event(ChatShare(_user(event.user)))
-
-    async def _handle_join(self, event: Any) -> None:
-        raw = getattr(event, "user", None)
-        if raw is not None:
-            user = _user(raw, getattr(event, "user_identity", None))
-            if user.unique_id:
-                self._on_event(ChatJoin(user))
-
-    async def _handle_viewers(self, event: Any) -> None:
-        self._on_event(ViewerCount(int(getattr(event, "total", 0) or 0)))
-
-    async def _handle_live_end(self, _event: Any) -> None:
-        self._status(ConnectionState.DEGRADED, f"{self.unique_id} ended the LIVE.")
+    def _failed(self, message: dict, attempt: int) -> tuple[float | None, int]:
+        kind = message.get("kind")
+        if kind == "offline":
+            self._status(ConnectionState.DEGRADED, f"{self.unique_id} is not live. Checking again in 60s.")
+            return OFFLINE_POLL_SECONDS, 0
+        if kind == "name":
+            self._status(ConnectionState.ERROR, f"TikTok has no user {self.unique_id}. Check the name.")
+            return None, attempt
+        if kind == "rate_limit":
+            delay = rate_limit_delay(message.get("retryAfterMs"))
+            self._status(ConnectionState.DEGRADED, f"Chat signing is rate limited. Retrying in {int(delay)}s.")
+            return delay, attempt
+        attempt += 1
+        delay = backoff_delay(attempt)
+        if kind == "sign":
+            self._status(ConnectionState.DEGRADED,
+                         f"TikTok or the signing service refused the connection. Retrying in {int(delay)}s.")
+        else:
+            log.warning("TikTok chat connection failed: %s", str(message.get("message") or "")[:300])
+            self._status(ConnectionState.DEGRADED, f"Chat connection lost. Retrying in {int(delay)}s.")
+        return delay, attempt

@@ -66,12 +66,13 @@ class Backend extends EventEmitter {
 
   start() {
     const { command, args, cwd, extraEnv } = launchCommand(this.options);
+    const serviceEnv = this.options.env ? this.options.env() : {}; // Services in this app the core uses (TikTok chat).
     this.emit('state', { state: this.restarts ? 'restarting' : 'starting' });
     let child;
     try {
       child = spawn(command, args, {
         cwd,
-        env: { ...process.env, ...extraEnv, IGNITE_BRIDGE_TOKEN: this.token },
+        env: { ...process.env, ...extraEnv, ...serviceEnv, IGNITE_BRIDGE_TOKEN: this.token },
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
       });

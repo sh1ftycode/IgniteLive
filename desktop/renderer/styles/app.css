@@ -171,9 +171,9 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 /* Chat */
 .chat-wrap { display: grid; grid-template-rows: auto 1fr; gap: 12px; min-height: 0; flex: 1; }
 .vlist { position: relative; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); min-height: 200px; }
-.vlist .spacer { width: 1px; visibility: hidden; }
-.vlist .rows { position: absolute; left: 0; right: 0; top: 0; }
-.chat-row { height: 52px; display: flex; gap: 10px; padding: 7px 14px; align-items: flex-start; border-bottom: 1px solid rgba(39,45,58,.6); }
+/* Rows off screen skip layout and paint, so a full chat (500 lines) costs about a screenful. */
+.chat-row { content-visibility: auto; contain-intrinsic-size: auto 52px; }
+.chat-row { min-height: 52px; display: flex; gap: 10px; padding: 7px 14px; align-items: flex-start; border-bottom: 1px solid rgba(39,45,58,.6); }
 .chat-row.gift { background: rgba(167,139,250,.06); }
 .chat-row.keyword { background: rgba(251,191,36,.08); box-shadow: inset 2px 0 0 var(--warn); }
 .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--panel-2); flex: none; display: grid; place-items: center; font-weight: 600;
@@ -257,9 +257,10 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 /* Motion: short, purposeful, and off when the system asks for less. */
 .btn, .nav a, .pill, .card, .switch i, .switch i::after { transition: background var(--ease), border-color var(--ease), transform var(--ease), box-shadow var(--ease), opacity var(--ease); }
 .page { animation: page-in 240ms cubic-bezier(.2,.7,.2,1) both; }
-.page > * { animation: rise-in 360ms cubic-bezier(.2,.7,.2,1) both; }
-.page > *:nth-child(2) { animation-delay: 40ms; } .page > *:nth-child(3) { animation-delay: 80ms; } .page > *:nth-child(4) { animation-delay: 120ms; }
-.page > *:nth-child(5) { animation-delay: 160ms; } .page > *:nth-child(n+6) { animation-delay: 200ms; }
+/* Only while a page opens (main.js adds .entering): a page that redraws with new data must not play it again. */
+.page.entering > * { animation: rise-in 360ms cubic-bezier(.2,.7,.2,1) both; }
+.page.entering > *:nth-child(2) { animation-delay: 40ms; } .page.entering > *:nth-child(3) { animation-delay: 80ms; } .page.entering > *:nth-child(4) { animation-delay: 120ms; }
+.page.entering > *:nth-child(5) { animation-delay: 160ms; } .page.entering > *:nth-child(n+6) { animation-delay: 200ms; }
 @keyframes page-in { from { opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(10px) scale(.992); } }
 .chat-row { animation: row-in 220ms ease both; }

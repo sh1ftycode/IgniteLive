@@ -100,7 +100,10 @@ async function show(key) {
       page.update(store.state, all);
     }, 250);
   });
-  const unwatch = () => { clearTimeout(redrawTimer); unwatchStore(); };
+  // The opening animation plays once. Taken off before the first redraw can come, so redraws never replay it.
+  page.el.classList.add('entering');
+  const entered = setTimeout(() => page.el.classList.remove('entering'), 600);
+  const unwatch = () => { clearTimeout(redrawTimer); clearTimeout(entered); unwatchStore(); };
   current = { key, page, unwatch };
   replace(main, page.el);
   if (page.update) page.update(store.state, new Set());
@@ -288,7 +291,7 @@ function showSplash() {
   const hide = () => {
     if (done) return;
     done = true;
-    const wait = Math.max(0, 900 - (Date.now() - shownAt));
+    const wait = Math.max(0, 400 - (Date.now() - shownAt));
     setTimeout(() => {
       splash.classList.add('gone');
       setTimeout(() => splash.remove(), 450);
@@ -343,6 +346,10 @@ async function boot() {
   const target = first ? 'setup' : location.hash.slice(1) || 'overview';
   if (location.hash.slice(1) === target) show(target);
   else location.hash = target; // The change of address shows it.
+  // Load the other pages while nothing else is happening, so opening one later is instant.
+  const preload = () => { for (const name of [...PAGES.map(([k]) => k), ...Object.keys(EXTRA)]) import(`./pages/${name}.js`).catch(() => {}); };
+  if (window.requestIdleCallback) requestIdleCallback(preload, { timeout: 3000 });
+  else setTimeout(preload, 1500);
 }
 
 boot().catch((error) => { console.error(error); toast('Ignite could not start. Close it and open it again.', 'error', 20000); });

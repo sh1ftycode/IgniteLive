@@ -18,11 +18,6 @@ if BUNDLED_CONFIG.exists():
     datas.append((str(BUNDLED_CONFIG), "ignite_live"))
 
 hiddenimports = collect_submodules("keyring.backends")
-for optional in ("IgniteLiveAPI", "TikTokLiveProto"):  # Private packages: absent in source builds without them.
-    try:
-        hiddenimports += collect_submodules(optional)
-    except Exception:  # noqa: BLE001
-        pass
 
 a = Analysis(
     [str(ROOT / "packaging/host_launch.py")],

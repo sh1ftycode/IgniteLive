@@ -61,8 +61,6 @@ def setup_logging() -> None:
         handlers=handlers,
         force=True,
     )
-    # IgniteLiveAPI logs every frame at INFO; keep only its warnings.
-    logging.getLogger("IgniteLiveAPI").setLevel(logging.WARNING)
     logging.captureWarnings(True)
     crash = logging.getLogger("ignite")
     sys.excepthook = lambda kind, error, trace: crash.critical("Unexpected error", exc_info=(kind, error, trace))

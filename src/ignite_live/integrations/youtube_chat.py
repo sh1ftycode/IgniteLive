@@ -256,6 +256,7 @@ class YouTubeChat:
         self._clock = clock
         self._stopping = False
         self._failed = False
+        self.live_video_id = ""  # The stream being read, for Discord's "went live" link and picture.
         self._wake = asyncio.Event()
         self._session: aiohttp.ClientSession | None = None
 
@@ -317,6 +318,7 @@ class YouTubeChat:
             self._status(ConnectionState.DEGRADED, "That stream has no live chat (ended, or chat is off). Checking again in 60s.")
             return OFFLINE_POLL_SECONDS
         continuation, version = found
+        self.live_video_id = video_id
         self._status(ConnectionState.CONNECTED, f"Reading chat for {self.name}")
         stats = asyncio.create_task(self._watch_stats(video_id, version, watch_page))
         try:
@@ -341,6 +343,7 @@ class YouTubeChat:
                 await self._wait(wait)
             return 0.0
         finally:
+            self.live_video_id = ""
             stats.cancel()
             await asyncio.gather(stats, return_exceptions=True)
 

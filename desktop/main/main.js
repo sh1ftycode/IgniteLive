@@ -5,13 +5,13 @@ const fs = require('node:fs');
 const {
   app, BrowserWindow, Menu, dialog, Notification, Tray, clipboard, ipcMain, nativeImage, net, protocol, screen, session, shell,
 } = require('electron');
-const { autoUpdater } = require('electron-updater');
 const { Backend } = require('./backend');
 const { BridgeClient } = require('./bridge-client');
 const { Prefs } = require('./prefs');
 const security = require('./security');
 const validate = require('./validate');
 const { createUpdater } = require('./updater');
+const { TikTokService } = require('./tiktok');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 // The settings, profiles and logs are the PyQt app's folder, so both builds share them. Named by the old product name.
@@ -30,12 +30,15 @@ let following = false;
 let latest = null; // The most recent full state: what the menu and tray decide from.
 let pending = [];
 let flushTimer = null;
+let windowLoaded = false; // Until the window has loaded, what the core reports waits for it (the core starts first).
 let prefs = null;
 let updater = null; // Only in the installed app: electron-updater has nothing to check from source.
+const tiktok = new TikTokService({ log: (message) => log(message) });
 const backend = new Backend({
   packaged: app.isPackaged,
   resourcesPath: process.resourcesPath,
   repoRoot: REPO_ROOT,
+  env: () => tiktok.env(),
 });
 
 function log(message) {
@@ -54,15 +57,22 @@ function log(message) {
 
 function send(message) {
   pending.push(message);
-  if (flushTimer) return;
-  flushTimer = setTimeout(() => {
-    flushTimer = null;
-    const batch = pending;
-    pending = [];
-    for (const target of [win, popout]) {
-      if (target && !target.isDestroyed()) target.webContents.send('ignite:events', batch);
-    }
-  }, BATCH_MS);
+  if (!flushTimer) flushTimer = setTimeout(flush, BATCH_MS);
+}
+
+function flush() {
+  flushTimer = null;
+  if (!windowLoaded && !quitting) return; // Sent once the window has loaded (see createWindow).
+  const batch = pending;
+  pending = [];
+  for (const target of [win, popout]) {
+    if (target && !target.isDestroyed()) target.webContents.send('ignite:events', batch);
+  }
+}
+
+/** electron-updater, loaded only when it is needed: it is slow to load and most starts never use it. */
+function autoUpdater() {
+  return require('electron-updater').autoUpdater;
 }
 
 function onEvent(message) {
@@ -144,7 +154,7 @@ backend.on('state', (state) => {
   }
 });
 backend.on('log', log);
-backend.on('show', () => showWindow());
+backend.on('show', () => app.whenReady().then(showWindow)); // The core starts before the app is ready.
 backend.on('already-running', () => {
   dialog.showErrorBox('Ignite is already open', 'Ignite is already running on this computer, so it has been brought to the front.');
   quitting = true;
@@ -211,6 +221,10 @@ function createWindow() {
   });
   if (state.maximized) win.maximize();
   win.once('ready-to-show', () => win.show());
+  win.webContents.once('did-finish-load', () => {
+    windowLoaded = true;
+    if (pending.length && !flushTimer) flush();
+  });
   win.loadFile(path.join(RENDERER, 'index.html'));
   win.on('close', (event) => {
     saveWindowState();
@@ -544,7 +558,7 @@ function registerIpc() {
 function startUpdates() {
   if (!app.isPackaged) return;
   updater = createUpdater({
-    autoUpdater,
+    autoUpdater: autoUpdater(),
     currentVersion: app.getVersion(),
     autoEnabled: () => !!(latest && latest.settings && latest.settings.auto_update),
     onState: (state) => send({ t: 'patch', k: 'update', d: state }),
@@ -563,12 +577,12 @@ function checkForUpdates() {
 function stopEverything() {
   closePopout();
   if (client) client.close();
-  return backend.stop();
+  return backend.stop().finally(() => tiktok.close());
 }
 
 /** Hands over to the downloaded update. The caller has stopped the core already, so nothing stays locked. */
 function handOverToInstaller(relaunch) {
-  autoUpdater.quitAndInstall(true, relaunch);
+  autoUpdater().quitAndInstall(true, relaunch);
   setTimeout(() => app.exit(0), 10_000); // If the installer did not start, Ignite must still close.
 }
 
@@ -610,6 +624,9 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', showWindow);
+  // The core is the slowest part to start: it starts while Electron gets ready and the window loads, as soon as the
+  // TikTok chat service it reads from is listening (a moment).
+  tiktok.listen().catch((error) => log(`TikTok chat service did not start: ${error.message}`)).finally(() => backend.start());
   app.whenReady().then(() => {
     prefs = new Prefs(path.join(app.getPath('userData'), 'prefs.json'));
     hardenSession();
@@ -618,7 +635,6 @@ if (!app.requestSingleInstanceLock()) {
     createMenu();
     createTray();
     createWindow();
-    backend.start();
     startUpdates();
   });
   app.on('window-all-closed', () => {
