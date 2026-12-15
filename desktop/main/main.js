@@ -672,7 +672,13 @@ function hardenSession() {
 // catch the game's clicks. Under XWayland they go through, so on Hyprland Ignite runs there. The platform is chosen
 // before this script runs, so Ignite starts again with it (an AppImage from its file: its mount goes when this exits).
 if (hyprland.preferX11(process.env, process.argv)) {
-  app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args: [...process.argv.slice(1), '--ozone-platform=x11'] });
+  const args = [...process.argv.slice(1), '--ozone-platform=x11'];
+  if (process.env.APPIMAGE) {
+    // Not app.relaunch: Chromium starts that with no_new_privs, and then the AppImage can't mount (fusermount is setuid).
+    require('node:child_process').spawn(process.env.APPIMAGE, args, { detached: true, stdio: 'ignore' }).unref();
+  } else {
+    app.relaunch({ args });
+  }
   app.exit(0);
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
