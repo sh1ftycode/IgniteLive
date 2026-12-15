@@ -5,6 +5,14 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 2.0.6
+
+### Fixed
+
+- **Hosted links wear your overlay Look and Size** (Pill, Neon; Small, Large), like the overlays on your PC.
+- **Linux: the AppImage starts on Hyprland again.** It restarts itself to run under XWayland, and that restart
+  failed with "Cannot mount AppImage, please check your FUSE setup."
+
 ## 2.0.5
 
 ### New
@@ -28,7 +36,6 @@ For versions before 1.6.1, see the
 - **The pop-out chat opens with the chat so far,** not empty, and the Chat page follows new messages without
   scrolling.
 - **Hyprland: the pop-out chat floats and stays on top** instead of opening as a tiled window.
-- **Hosted links wear your overlay Look and Size** (Pill, Neon; Small, Large), like the overlays on your PC.
 
 ## 2.0.4
 
