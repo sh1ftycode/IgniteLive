@@ -12,12 +12,14 @@ const security = require('./security');
 const validate = require('./validate');
 const { createUpdater } = require('./updater');
 const { TikTokService } = require('./tiktok');
+const hyprland = require('./hyprland');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 // The settings, profiles and logs are the PyQt app's folder, so both builds share them. Named by the old product name.
 if (!process.env.IGNITE_CONFIG_DIR) app.setPath('userData', path.join(app.getPath('appData'), 'Ignite'));
 const REPO_ROOT = path.join(__dirname, '..', '..');
 const BATCH_MS = 60; // Chat can arrive many times a second: the window gets it a few times a second instead.
+const CHAT_KEPT = 500; // As many chat lines as the window keeps (renderer/js/store.js).
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'ignite-image', privileges: { secure: true, standard: true } }]);
 
@@ -28,6 +30,7 @@ let quitting = false;
 let client = null;
 let following = false;
 let latest = null; // The most recent full state: what the menu and tray decide from.
+let chatHistory = []; // The recent chat lines. The core sends them once, so a pop-out opened later starts from these.
 let pending = [];
 let flushTimer = null;
 let windowLoaded = false; // Until the window has loaded, what the core reports waits for it (the core starts first).
@@ -78,6 +81,8 @@ function autoUpdater() {
 function onEvent(message) {
   if (message.t === 'state') latest = message.d;
   else if (message.t === 'patch' && latest) latest[message.k] = message.d;
+  else if (message.t === 'chat_history') chatHistory = message.d.slice(-CHAT_KEPT);
+  else if (message.t === 'chat') chatHistory = [...chatHistory.slice(-(CHAT_KEPT - 1)), message.d];
   else if (message.t === 'notice' && message.d.level === 'error' && !(win && win.isFocused())) {
     if (Notification.isSupported()) new Notification({ title: 'Ignite', body: message.d.text }).show();
   }
@@ -85,7 +90,20 @@ function onEvent(message) {
   send(message);
 }
 
-const TRAY_KEYS = new Set(['live', 'panic', 'tts_muted']); // What the tray menu's labels show.
+const TRAY_KEYS = new Set(['live', 'panic', 'tts_muted', 'settings']); // What the tray menu's labels show.
+
+function popoutLocked() {
+  return !!(latest && latest.settings && latest.settings.chat_popout_locked);
+}
+
+/** Locked, the pop-out lets every click through, so it can also be unlocked from here (and the Chat page). */
+function setPopoutLocked(locked) {
+  try {
+    core().post('/settings', { values: { chat_popout_locked: locked } }).catch((error) => log(`Pop-out lock not saved: ${error.message}`));
+  } catch (error) {
+    log(`Pop-out lock not saved: ${error.message}`);
+  }
+}
 
 /** The core's command, or nothing when the core is not running: a tray click must never break the app. */
 function command(name, args = {}) {
@@ -108,6 +126,7 @@ function refreshTray() {
     { label: 'Save replay', click: () => command('save_replay') },
     { type: 'separator' },
     { label: 'Pop-out chat', click: () => openPopout() },
+    { label: popoutLocked() ? 'Unlock pop-out chat' : 'Lock pop-out chat', click: () => setPopoutLocked(!popoutLocked()) },
     { label: latest.tts_muted ? 'Unmute text to speech' : 'Mute text to speech', click: () => command('mute_tts', { muted: !latest.tts_muted }) },
     { label: latest.panic ? 'End panic mode' : 'Panic', click: () => command(latest.panic ? 'resume' : 'panic') },
     { type: 'separator' },
@@ -320,6 +339,7 @@ function openPopout() {
     return;
   }
   const state = loadPopoutState();
+  const placed = hyprland.preparePopout(state);
   popout = new BrowserWindow({
     ...state,
     minWidth: 260,
@@ -347,7 +367,20 @@ function openPopout() {
   // Exclusive fullscreen takes over the screen from every window, so nothing can be drawn over it.
   popout.setAlwaysOnTop(true, 'screen-saver');
   popout.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  popout.once('ready-to-show', () => popout.show());
+  const shown = popout;
+  popout.once('ready-to-show', () => placed.then((finish) => {
+    if (shown.isDestroyed()) return;
+    shown.show();
+    finish();
+  }));
+  // The chat so far. Lines still waiting in the batch go first: the history already holds them and replaces them.
+  popout.webContents.on('did-finish-load', () => {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flush();
+    }
+    shown.webContents.send('ignite:events', [{ t: 'chat_history', d: chatHistory }]);
+  });
   popout.loadFile(path.join(RENDERER, 'popout.html'));
   popout.webContents.on('will-navigate', (event, url) => {
     if (!security.isAppUrl(url, RENDERER)) event.preventDefault();
@@ -616,11 +649,32 @@ function hardenSession() {
     if (details.url.startsWith('file:')) headers['Content-Security-Policy'] = [policy];
     callback({ responseHeaders: headers });
   });
-  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  // Every permission is refused but one: the main window capturing its own sound (the request is just below).
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(permission === 'display-capture'
+    && !!win && !win.isDestroyed() && wc === win.webContents && !!details && details.isMainFrame === true
+    && security.isAppUrl(details.requestingUrl, RENDERER)));
   ses.setPermissionCheckHandler(() => false);
+  // The overlays' visualizer moves to Ignite's own sound (the song in its player): the main window may capture its own
+  // audio, which keeps playing as it is heard (local echo). Nothing else on the computer is captured; anything else asking is refused.
+  ses.setDisplayMediaRequestHandler((request, callback) => {
+    const own = win && !win.isDestroyed() ? win.webContents.mainFrame : null;
+    const frame = request.frame;
+    if (!own || !frame || frame.processId !== own.processId || frame.routingId !== own.routingId
+      || !security.isAppUrl(frame.url, RENDERER) || !request.audioRequested) {
+      callback(null);
+      return;
+    }
+    callback({ video: own, audio: own, enableLocalEcho: true });
+  });
 }
 
-if (!app.requestSingleInstanceLock()) {
+// Hyprland gives a window the pointer even when it asks to let clicks through, so a locked pop-out chat would still
+// catch the game's clicks. Under XWayland they go through, so on Hyprland Ignite runs there. The platform is chosen
+// before this script runs, so Ignite starts again with it (an AppImage from its file: its mount goes when this exits).
+if (hyprland.preferX11(process.env, process.argv)) {
+  app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args: [...process.argv.slice(1), '--ozone-platform=x11'] });
+  app.exit(0);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', showWindow);

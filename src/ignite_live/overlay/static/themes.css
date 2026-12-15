@@ -1,21 +1,21 @@
 /* Ignite overlay themes. Every overlay page inlines this file.
    A theme is a set of variables on :root[data-theme=…] plus a few signature rules.
    Fonts come from Google Fonts; without internet the fallbacks are used. */
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Orbitron:wght@600;800&family=Rajdhani:wght@600;700&family=Press+Start+2P&family=Nunito:wght@600;800&family=Audiowide&family=Chakra+Petch:wght@500;700&family=VT323&family=Cinzel:wght@600;800&family=EB+Garamond:wght@500;700&family=Fredoka:wght@500;700&family=Creepster&family=Quicksand:wght@500;700&family=Space+Grotesk:wght@500;700&family=Mountains+of+Christmas:wght@700&family=Griffy&family=Lora:wght@500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&family=Orbitron:wght@600;800&family=Rajdhani:wght@600;700&family=Press+Start+2P&family=Nunito:wght@600;800&family=Audiowide&family=Chakra+Petch:wght@500;700&family=VT323&family=Cinzel:wght@600;800&family=EB+Garamond:wght@500;700&family=Fredoka:wght@500;700&family=Creepster&family=Quicksand:wght@500;700&family=Space+Grotesk:wght@500;700&family=Mountains+of+Christmas:wght@700&family=Griffy&family=Lora:wght@500;700&family=Unbounded:wght@500;800&family=Bungee&family=Syne:wght@600;800&family=Silkscreen&family=Playfair+Display:ital,wght@0,700;1,700&family=Patrick+Hand&display=swap");
 
 :root {
   /* Minimal: the Ignite app colours. */
   --font: "Inter", "Segoe UI", system-ui, sans-serif;
   --title-font: var(--font);
-  --surface: rgba(14, 16, 32, 0.86);
-  --line: rgba(232, 235, 247, 0.10);
-  --text: #e8ebf7;
-  --muted: #a4abcb;
-  --accent: #7c6cff;
-  --accent-2: #22c7e8;
-  --radius: 14px;
+  --surface: rgba(15, 14, 30, 0.84);
+  --line: rgba(232, 235, 247, 0.12);
+  --text: #eef0fa;
+  --muted: #a9b0cf;
+  --accent: #8b7bff;
+  --accent-2: #2fd4f0;
+  --radius: 16px;
   --border: 1px solid var(--line);
-  --shadow: none;
+  --shadow: 0 12px 32px rgba(4, 4, 16, 0.38);
   --glow: none;
   --title-case: none;
   --title-spacing: 0;
@@ -193,7 +193,7 @@
   --surface: rgba(255, 240, 247, 0.96);
   --line: #ffd1e8;
   --text: #6b3f69;
-  --muted: #b07aa1;
+  --muted: #8a5480;
   --accent: #ff8fc7;
   --accent-2: #a78bfa;
   --radius: 26px;
@@ -383,6 +383,184 @@
   --on-accent: #2a1606;
 }
 
+/* Ten more: music, light and loud. */
+:root[data-theme="vinyl"] {
+  --font: "Lora", Georgia, serif;
+  --title-font: "Playfair Display", Georgia, serif;
+  --surface: rgba(24, 17, 14, 0.92);
+  --line: rgba(240, 220, 190, 0.16);
+  --text: #f6ead8;
+  --muted: #cdb79a;
+  --accent: #e0453a;
+  --accent-2: #e8b34b;
+  --radius: 10px;
+  --border: 1px solid rgba(232, 179, 75, 0.35);
+  --shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+  --bar-radius: 999px;
+  --on-accent: #fff6ea;
+  --enter: rise;
+}
+
+:root[data-theme="aurora"] {
+  --font: "Syne", "Segoe UI", system-ui, sans-serif;
+  --surface: rgba(6, 16, 30, 0.82);
+  --line: rgba(110, 255, 200, 0.22);
+  --text: #eefcf8;
+  --muted: #9fd8cc;
+  --accent: #5cf2b6;
+  --accent-2: #a77bff;
+  --radius: 18px;
+  --border: 1px solid rgba(110, 255, 200, 0.25);
+  --shadow: 0 0 30px rgba(92, 242, 182, 0.16), 0 14px 34px rgba(0, 0, 0, 0.35);
+  --glow: 0 0 10px rgba(92, 242, 182, 0.55);
+  --bar-radius: 999px;
+  --on-accent: #04241a;
+  --enter: rise;
+}
+
+:root[data-theme="comic"] {
+  --font: "Nunito", "Segoe UI", system-ui, sans-serif;
+  --title-font: "Bungee", "Impact", sans-serif;
+  --surface: #fffdf3;
+  --line: #111111;
+  --text: #111111;
+  --muted: #3c3c3c;
+  --accent: #1f6bff;
+  --accent-2: #ffd23f;
+  --radius: 12px;
+  --border: 3px solid #111111;
+  --shadow: 5px 5px 0 #111111;
+  --title-case: uppercase;
+  --bar-radius: 0;
+  --on-accent: #ffffff;
+  --enter: slam;
+  --pop: bounce;
+}
+
+:root[data-theme="chrome"] {
+  --font: "Unbounded", "Segoe UI", system-ui, sans-serif;
+  --surface: rgba(28, 30, 40, 0.86);
+  --line: rgba(220, 228, 255, 0.3);
+  --text: #f4f6ff;
+  --muted: #c3c9e0;
+  --accent: #ff6ad5;
+  --accent-2: #6ae3ff;
+  --radius: 22px;
+  --border: 1px solid rgba(235, 240, 255, 0.55);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  --glow: 0 0 8px rgba(255, 106, 213, 0.5);
+  --bar-radius: 999px;
+  --on-accent: #2a0626;
+  --enter: bounce;
+}
+
+:root[data-theme="matcha"] {
+  --font: "Nunito", "Segoe UI", system-ui, sans-serif;
+  --title-font: "Lora", Georgia, serif;
+  --surface: rgba(242, 245, 230, 0.96);
+  --line: rgba(74, 110, 60, 0.22);
+  --text: #23331d;
+  --muted: #56704b;
+  --accent: #4e8a3a;
+  --accent-2: #c58b5a;
+  --radius: 20px;
+  --border: 1px solid rgba(74, 110, 60, 0.28);
+  --shadow: 0 10px 26px rgba(30, 45, 20, 0.22);
+  --bar-radius: 999px;
+  --on-accent: #ffffff;
+  --enter: drift;
+}
+
+:root[data-theme="handheld"] {
+  --font: "Silkscreen", "Courier New", monospace;
+  --surface: #9bbc0f;
+  --line: #306230;
+  --text: #0f380f;
+  --muted: #306230;
+  --accent: #0f380f;
+  --accent-2: #306230;
+  --radius: 4px;
+  --border: 4px solid #0f380f;
+  --shadow: 0 0 0 4px #8bac0f;
+  --bar-radius: 0;
+  --avatar-radius: 0;
+  --on-accent: #9bbc0f;
+  --ease: steps(5);
+  --enter: typeon;
+}
+
+:root[data-theme="noir"] {
+  --font: "Inter", "Segoe UI", system-ui, sans-serif;
+  --title-font: "Playfair Display", Georgia, serif;
+  --surface: rgba(10, 10, 10, 0.9);
+  --line: rgba(255, 255, 255, 0.18);
+  --text: #f2f2f2;
+  --muted: #a8a8a8;
+  --accent: #e9e1c9;
+  --accent-2: #8c8c8c;
+  --radius: 2px;
+  --border: 1px solid rgba(255, 255, 255, 0.22);
+  --shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+  --title-spacing: 0.01em;
+  --bar-radius: 0;
+  --on-accent: #111111;
+  --enter: rise;
+}
+
+:root[data-theme="molten"] {
+  --font: "Unbounded", "Segoe UI", system-ui, sans-serif;
+  --surface: rgba(20, 10, 8, 0.9);
+  --line: rgba(255, 120, 40, 0.32);
+  --text: #fff1e6;
+  --muted: #e0b49a;
+  --accent: #ff6a1f;
+  --accent-2: #ffd23d;
+  --radius: 8px;
+  --border: 1px solid rgba(255, 106, 31, 0.5);
+  --shadow: 0 0 26px rgba(255, 90, 20, 0.3), 0 12px 30px rgba(0, 0, 0, 0.45);
+  --glow: 0 0 12px rgba(255, 106, 31, 0.7);
+  --bar-radius: 2px;
+  --on-accent: #1e0a02;
+  --enter: rise;
+  --pop: slam;
+}
+
+:root[data-theme="cosmos"] {
+  --font: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --title-font: "Unbounded", "Segoe UI", system-ui, sans-serif;
+  --surface: rgba(10, 8, 34, 0.86);
+  --line: rgba(160, 140, 255, 0.24);
+  --text: #f1efff;
+  --muted: #b4aee0;
+  --accent: #b18cff;
+  --accent-2: #4fd1ff;
+  --radius: 20px;
+  --border: 1px solid rgba(177, 140, 255, 0.35);
+  --shadow: 0 0 32px rgba(110, 80, 255, 0.25), 0 12px 30px rgba(0, 0, 0, 0.4);
+  --glow: 0 0 10px rgba(177, 140, 255, 0.6);
+  --bar-radius: 999px;
+  --on-accent: #14082e;
+  --enter: rise;
+}
+
+:root[data-theme="papercut"] {
+  --font: "Nunito", "Segoe UI", system-ui, sans-serif;
+  --title-font: "Patrick Hand", "Comic Sans MS", cursive;
+  --surface: #fbf6ec;
+  --line: rgba(60, 40, 20, 0.18);
+  --text: #2d241b;
+  --muted: #6b5a47;
+  --accent: #e8574f;
+  --accent-2: #2f8f9d;
+  --radius: 6px;
+  --border: 0;
+  --shadow: 0 2px 0 #e9dfcc, 4px 6px 0 rgba(232, 87, 79, 0.85), 8px 12px 0 rgba(47, 143, 157, 0.7);
+  --bar-radius: 999px;
+  --on-accent: #ffffff;
+  --enter: drift;
+  --pop: bounce;
+}
+
 /* Base. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; background: transparent; color: var(--text); font-family: var(--font);
@@ -397,7 +575,8 @@ ul { list-style: none; }
 
 /* Components. */
 .card { background: var(--surface); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
-  clip-path: var(--clip); padding: calc(var(--gap) * 0.9) var(--gap); position: relative; }
+  clip-path: var(--clip); padding: calc(var(--gap) * 0.9) var(--gap); position: relative;
+  -webkit-backdrop-filter: blur(var(--blur, 10px)); backdrop-filter: blur(var(--blur, 10px)); }
 :root[data-theme="esports"] .card { border-left: 6px solid var(--accent); }
 .eyebrow { color: var(--accent); font-size: 0.62em; font-weight: 800; letter-spacing: var(--eyebrow-spacing);
   text-transform: uppercase; text-shadow: var(--glow); }
@@ -406,9 +585,12 @@ ul { list-style: none; }
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .meta { color: var(--muted); font-size: 0.78em; margin-top: 0.25em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meta b { color: var(--text); }
-.bar { height: 6px; background: var(--line); border-radius: var(--bar-radius); margin-top: 0.7em; overflow: hidden; }
-.bar > i { display: block; height: 100%; width: 0; border-radius: inherit;
+.bar { height: max(5px, 0.32em); background: color-mix(in srgb, var(--line) 80%, transparent); border-radius: var(--bar-radius);
+  margin-top: 0.7em; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; border-radius: inherit; position: relative;
   background: linear-gradient(90deg, var(--accent), var(--accent-2)); box-shadow: var(--glow); transition: width 0.5s linear; }
+.bar > i::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 0.5em; border-radius: inherit;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, #fff 70%, var(--accent-2))); }
 :root[data-theme="retro"] .bar { height: 10px; border: 2px solid var(--line); }
 .times { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.62em; margin-top: 0.35em; }
 .hide { opacity: 0; transform: translateY(8px); }
@@ -417,7 +599,7 @@ ul { list-style: none; }
 
 /* Lists (queue). */
 .rows li { display: grid; grid-template-columns: 2em 1fr auto; gap: 0.6em; align-items: baseline;
-  padding: 0.45em 0; border-top: 1px solid var(--line); }
+  padding: 0.5em 0; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .rows li:first-child { border-top: 0; }
 .rows .num { color: var(--accent); font-weight: 800; text-shadow: var(--glow); }
 .rows .song { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
@@ -425,16 +607,18 @@ ul { list-style: none; }
 
 /* Chat lines. */
 .chat { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; gap: 0.45em; padding: var(--gap); }
-.line { display: flex; gap: 0.55em; align-items: flex-start; padding: 0.45em 0.7em; background: var(--surface);
+.line { display: flex; gap: 0.6em; align-items: flex-start; padding: 0.5em 0.75em; background: var(--surface);
   border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); clip-path: var(--clip);
-  animation: var(--enter) 0.4s var(--ease); }
+  animation: var(--enter) 0.4s var(--ease); position: relative;
+  -webkit-backdrop-filter: blur(var(--blur, 10px)); backdrop-filter: blur(var(--blur, 10px)); }
 .line.gone { opacity: 0; transition: opacity 0.6s; }
 .avatar { width: 1.9em; height: 1.9em; border-radius: var(--avatar-radius); flex: none; display: grid; place-items: center;
-  background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 0.8em; overflow: hidden; }
+  background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 0.8em; overflow: hidden;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.who-line { font-size: 0.72em; color: var(--muted); font-weight: 700; }
-.badge { display: inline-block; font-size: 0.8em; padding: 0 0.45em; margin-left: 0.4em; border-radius: 4px;
-  background: var(--accent); color: var(--on-accent); }
+.who-line { font-size: 0.72em; color: color-mix(in srgb, var(--accent) 55%, var(--text)); font-weight: 800; letter-spacing: 0.01em; }
+.badge { display: inline-block; font-size: 0.78em; font-weight: 800; padding: 0.02em 0.5em; margin-left: 0.4em;
+  border-radius: min(var(--radius), 999px); background: var(--accent); color: var(--on-accent); vertical-align: 0.05em; }
 .text { word-break: break-word; }
 .badge.platform { color: #fff; margin-left: 0; }
 .badge.platform-tiktok { background: #fe2c55; }
@@ -451,7 +635,9 @@ ul { list-style: none; }
 .alert .big { width: 4em; height: 4em; flex: none; display: grid; place-items: center; font-size: 1.2em; }
 .alert .big img { max-width: 100%; max-height: 100%; }
 .alert .avatar { width: 3em; height: 3em; font-size: 1em; }
-.alert .count { color: var(--accent); font-size: 2.2em; font-weight: 800; margin-left: auto; text-shadow: var(--glow); }
+.alert .count { color: var(--accent); font-size: 2.2em; font-weight: 800; margin-left: auto; text-shadow: var(--glow);
+  font-variant-numeric: tabular-nums; }
+.alert .title { font-size: 1.4em; }
 
 /* Visualizer. */
 .viz { height: 100%; display: flex; align-items: flex-end; gap: var(--viz-gap, 4px); padding: 0 var(--gap); }
@@ -586,6 +772,104 @@ ul { list-style: none; }
 :root[data-theme="thanksgiving"] .bar > i { background: linear-gradient(90deg, #f2c14e, var(--accent), var(--accent-2)); }
 :root[data-theme="thanksgiving"] .line.gift { border-color: #f2c14e; }
 
+/* Minimal: a thin accent edge along the top. */
+:root:not([data-theme]) .card::before, :root[data-theme="minimal"] .card::before { content: ""; position: absolute;
+  left: 1.2em; right: 1.2em; top: 0; height: 2px; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent), var(--accent-2), transparent); opacity: 0.8; }
+
+/* Neon Arcade: tube-light borders that breathe. */
+:root[data-theme="neon"] .card, :root[data-theme="neon"] .line { animation-name: var(--enter), neon-breathe;
+  animation-duration: 0.4s, 3.2s; animation-iteration-count: 1, infinite; }
+:root[data-theme="neon"] .title { color: #fff; text-shadow: 0 0 4px #fff, var(--glow); }
+
+/* Esports: a hazard-stripe tab in the corner. */
+:root[data-theme="esports"] .card::after { content: ""; position: absolute; right: 0; bottom: 0; width: 3.4em; height: 0.45em;
+  background: repeating-linear-gradient(-45deg, var(--accent) 0 6px, transparent 6px 12px); pointer-events: none; }
+
+/* Cozy: a warm lamp glow in one corner. */
+:root[data-theme="cozy"] .card, :root[data-theme="cozy"] .line {
+  background: radial-gradient(circle at 0 0, rgba(244, 162, 97, 0.22), transparent 55%), var(--surface); }
+
+/* Vinyl Lounge: record grooves turning slowly behind the card's corner, a label-red rule. */
+:root[data-theme="vinyl"] .card::after { content: ""; position: absolute; right: -2.4em; top: -2.4em; width: 7em; height: 7em;
+  border-radius: 50%; pointer-events: none; opacity: 0.35;
+  background: radial-gradient(circle, var(--accent) 0 14%, #120c0a 15% 17%, transparent 18%),
+    repeating-radial-gradient(circle, rgba(255, 240, 220, 0.18) 0 1px, transparent 1px 4px); }
+:root[data-theme="vinyl"] .title { font-style: italic; color: #fff3e2; }
+:root[data-theme="vinyl"] .eyebrow { color: var(--accent-2); }
+
+/* Aurora: a slow ribbon of light across the top edge. */
+:root[data-theme="aurora"] .card::before, :root[data-theme="aurora"] .line::before { content: ""; position: absolute;
+  left: 0; right: 0; top: 0; height: 3px; border-radius: var(--radius) var(--radius) 0 0; pointer-events: none;
+  background: linear-gradient(90deg, #5cf2b6, #4fc3ff, #a77bff, #5cf2b6); background-size: 300% 100%; animation: wave 6s linear infinite; }
+:root[data-theme="aurora"] .bar > i { background: linear-gradient(90deg, #5cf2b6, #4fc3ff, #a77bff); }
+
+/* Comic Pop: halftone dots, a tilted title tag, speech-bubble chat. */
+:root[data-theme="comic"] .card, :root[data-theme="comic"] .line {
+  background: radial-gradient(rgba(31, 107, 255, 0.16) 1.2px, transparent 1.6px) 0 0 / 9px 9px, var(--surface); }
+:root[data-theme="comic"] .title { color: var(--accent); text-shadow: 2px 2px 0 var(--accent-2); }
+:root[data-theme="comic"] .eyebrow { background: var(--accent-2); color: #111; display: inline-block; padding: 0.1em 0.5em;
+  border: 2px solid #111; transform: rotate(-2deg); }
+:root[data-theme="comic"] .line::after { content: ""; position: absolute; left: 1.1em; bottom: -0.55em; width: 0.9em; height: 0.9em;
+  background: var(--surface); border-right: 3px solid #111; border-bottom: 3px solid #111; transform: rotate(45deg); }
+:root[data-theme="comic"] .chat { gap: 0.9em; }
+
+/* Y2K Chrome: a polished metal sheen and bubbly highlights. */
+:root[data-theme="chrome"] .card, :root[data-theme="chrome"] .line {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 40%),
+    linear-gradient(135deg, rgba(58, 62, 80, 0.92), rgba(24, 26, 36, 0.92) 50%, rgba(52, 56, 74, 0.92)); }
+:root[data-theme="chrome"] .title { background: linear-gradient(180deg, #ffffff 20%, #c9d1ee 50%, #8f98bd 52%, #f1f4ff 85%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.5)); }
+
+/* Matcha Café: a whisked-foam corner and a tea-to-wood bar. */
+:root[data-theme="matcha"] .card::after { content: ""; position: absolute; right: 0.9em; top: 0.9em; width: 1.6em; height: 1.6em;
+  border-radius: 50%; pointer-events: none; opacity: 0.6;
+  background: radial-gradient(circle, #f2f5e6 0 22%, transparent 23%), repeating-conic-gradient(var(--accent) 0 8deg, #9bc27f 8deg 16deg); }
+:root[data-theme="matcha"] .bar > i { background: linear-gradient(90deg, var(--accent), #9bc27f, var(--accent-2)); }
+
+/* Pocket Handheld: the four-green screen and its pixel grid. */
+:root[data-theme="handheld"] .card, :root[data-theme="handheld"] .line {
+  background: linear-gradient(rgba(15, 56, 15, 0.08) 1px, transparent 1px) 0 0 / 100% 4px,
+    linear-gradient(90deg, rgba(15, 56, 15, 0.08) 1px, transparent 1px) 0 0 / 4px 100%, var(--surface); }
+:root[data-theme="handheld"] body { font-size: calc(clamp(12px, 2.5vmin, 21px) * var(--size, 1)); line-height: 1.5; }
+:root[data-theme="handheld"] .bar { height: 10px; border: 2px solid #0f380f; background: #8bac0f; }
+:root[data-theme="handheld"] .bar > i { background: repeating-linear-gradient(90deg, #0f380f 0 6px, #306230 6px 8px); }
+:root[data-theme="handheld"] .bar > i::after { display: none; }
+
+/* Film Noir: film grain and a spotlight from the top. */
+:root[data-theme="noir"] .card, :root[data-theme="noir"] .line {
+  background: radial-gradient(ellipse at 30% -20%, rgba(255, 255, 255, 0.12), transparent 60%), var(--surface); }
+:root[data-theme="noir"] .card::after, :root[data-theme="noir"] .line::after { content: ""; position: absolute; inset: 0;
+  pointer-events: none; opacity: 0.18; mix-blend-mode: overlay; border-radius: inherit;
+  background: repeating-radial-gradient(circle at 17% 32%, #fff 0 0.6px, transparent 0.8px 3px),
+    repeating-radial-gradient(circle at 71% 64%, #000 0 0.6px, transparent 0.8px 3.4px); }
+:root[data-theme="noir"] .title { font-style: italic; }
+:root[data-theme="noir"] .bar > i { background: #e9e1c9; }
+
+/* Molten: glowing cracks along the bottom edge, a heat-shimmer bar. */
+:root[data-theme="molten"] .card::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+  pointer-events: none; background: linear-gradient(90deg, #ffd23d, #ff6a1f, #c2180d, #ff6a1f, #ffd23d);
+  background-size: 200% 100%; animation: wave 3s linear infinite; box-shadow: var(--glow); }
+:root[data-theme="molten"] .title { color: #ffe3c6; text-shadow: 0 0 14px rgba(255, 106, 31, 0.65); }
+:root[data-theme="molten"] .bar > i { background: linear-gradient(90deg, #c2180d, #ff6a1f, #ffd23d); background-size: 200% 100%;
+  animation: wave 2s linear infinite; }
+
+/* Cosmos: a field of small stars and a nebula wash. */
+:root[data-theme="cosmos"] .card, :root[data-theme="cosmos"] .line {
+  background: radial-gradient(circle at 12% 30%, #fff 0 0.8px, transparent 1.4px),
+    radial-gradient(circle at 46% 78%, rgba(255, 255, 255, 0.8) 0 0.7px, transparent 1.3px),
+    radial-gradient(circle at 78% 22%, #fff 0 0.9px, transparent 1.5px),
+    radial-gradient(circle at 90% 70%, rgba(255, 255, 255, 0.7) 0 0.6px, transparent 1.2px),
+    radial-gradient(ellipse at 85% 110%, rgba(79, 209, 255, 0.22), transparent 55%),
+    radial-gradient(ellipse at 0% -10%, rgba(177, 140, 255, 0.28), transparent 60%), var(--surface); }
+:root[data-theme="cosmos"] .title { text-shadow: var(--glow); }
+
+/* Paper Cut: stacked paper layers in two colours, a hand-lettered title. */
+:root[data-theme="papercut"] .title { font-size: 1.45em; font-weight: 400; color: var(--accent); }
+:root[data-theme="papercut"] .eyebrow { color: var(--accent-2); }
+:root[data-theme="papercut"] .avatar { box-shadow: 2px 2px 0 var(--accent-2); }
+
 /* Visualizer bars per theme. */
 :root[data-theme="synthwave"] .viz i { background: linear-gradient(0deg, #ff2a6d, #ffb347 70%, #fff); }
 :root[data-theme="cyberpunk"] .viz i, :root[data-theme="brutal"] .viz i, :root[data-theme="terminal"] .viz i { border-radius: 0; }
@@ -601,6 +885,16 @@ ul { list-style: none; }
 :root[data-theme="christmas"] .viz i:nth-child(even) { background: linear-gradient(0deg, #a3162a, var(--accent)); }
 :root[data-theme="halloween"] .viz i { background: linear-gradient(0deg, var(--accent-2), var(--accent)); }
 :root[data-theme="thanksgiving"] .viz i { background: linear-gradient(0deg, var(--accent-2), var(--accent), #f2c14e); }
+
+:root[data-theme="vinyl"] .viz i { background: linear-gradient(0deg, var(--accent), var(--accent-2)); }
+:root[data-theme="aurora"] .viz i { background: linear-gradient(0deg, #5cf2b6, #4fc3ff 60%, #a77bff); }
+:root[data-theme="comic"] .viz i { border: 2px solid #111; border-radius: 0; }
+:root[data-theme="chrome"] .viz i { background: linear-gradient(0deg, #8f98bd, #ffffff 50%, var(--accent)); }
+:root[data-theme="handheld"] .viz i { border-radius: 0; background: repeating-linear-gradient(0deg, #0f380f 0 6px, transparent 6px 8px); box-shadow: none; }
+:root[data-theme="noir"] .viz i { background: linear-gradient(0deg, #3a3a3a, #e9e1c9); border-radius: 0; }
+:root[data-theme="molten"] .viz i { background: linear-gradient(0deg, #c2180d, #ff6a1f 55%, #ffd23d); }
+:root[data-theme="cosmos"] .viz i { background: linear-gradient(0deg, var(--accent-2), var(--accent)); }
+:root[data-theme="papercut"] .viz i { background: var(--accent); box-shadow: 3px 3px 0 var(--accent-2); }
 
 @keyframes enter { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(0.85) translateY(10px); } to { opacity: 1; transform: none; } }
@@ -625,6 +919,7 @@ ul { list-style: none; }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes pulse-red { 0%, 100% { box-shadow: 0 0 18px rgba(139, 0, 0, 0.45); } 50% { box-shadow: 0 0 30px rgba(255, 31, 61, 0.55); } }
 @keyframes wave { to { background-position: -200% 0; } }
+@keyframes neon-breathe { 0%, 100% { box-shadow: var(--shadow); } 50% { box-shadow: 0 0 26px rgba(0, 240, 255, 0.5), inset 0 0 18px rgba(255, 43, 214, 0.22); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* Looks for every overlay, set in its link: &style=pill (rounded capsules) or &style=neon (a glowing outline in the

@@ -115,11 +115,16 @@ export default function chat(ctx) {
     schedule();
   });
 
+  // Locked, the pop-out lets every click through to the game, so it is unlocked from here (or the tray).
+  let popoutLocked = false;
+  const lockButton = button({ label: 'Lock pop-out', icon: 'lock', small: true,
+    title: 'Locked, clicks go through the pop-out to your game',
+    onClick: () => saveSetting({ chat_popout_locked: !popoutLocked }) });
   const filter = seg([['all', 'All'], ['tiktok', 'TikTok'], ['twitch', 'Twitch'], ['youtube', 'YouTube'], ['gifts', 'Gifts']], 'all', (v) => { state.filter = v; schedule(); });
   replace(toolbar, filter, h('div', { class: 'row' }, keywordInput,
     button({ label: 'Clear', small: true, onClick: () => act(() => window.ignite.command('clear_chats')) }),
     button({ label: 'Pop-out chat', icon: 'external', small: true, title: 'A small window you can keep on top of a game',
-      onClick: () => window.ignite.openPopout().catch(() => {}) })));
+      onClick: () => window.ignite.openPopout().catch(() => {}) }), lockButton));
 
   const composer = chatComposer();
   const side = sidePanel(state, schedule);
@@ -143,6 +148,8 @@ export default function chat(ctx) {
       if (changed.size === 0 || changed.has('experimental')) drawExperimental(s);
       composer.paint(s);
       side.paint(s);
+      popoutLocked = !!(s.settings && s.settings.chat_popout_locked);
+      lockButton.querySelector('span').textContent = popoutLocked ? 'Unlock pop-out' : 'Lock pop-out';
       list.style.setProperty('--chat-scale', String(((s.settings && s.settings.chat_text_size) || 100) / 100));
     },
     destroy() { cancelAnimationFrame(raf); closeMenu(); vlist.destroy(); },

@@ -84,9 +84,9 @@ h3 { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: upp
 .banner.err { background: rgba(248,113,113,.1); border-color: rgba(248,113,113,.3); color: var(--err); }
 .banner.update { background: rgba(167,139,250,.12); border-color: rgba(167,139,250,.3); color: var(--text); justify-content: space-between; }
 .notes { white-space: pre-wrap; line-height: 1.5; max-height: 50vh; overflow: auto; }
-.chat-column { display: flex; gap: 16px; align-items: flex-start; flex: none; }
+.chat-column { display: flex; gap: 16px; flex: 1; min-height: 0; }
 .chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; min-height: 420px; }
-.chat-side { width: 320px; flex: none; display: flex; flex-direction: column; gap: 12px; }
+.chat-side { width: 320px; flex: none; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .chat-composer { padding-top: 4px; }
 .chat-composer .input { flex: 1; min-width: 0; }
 .chat-row .chat-body .text { font-size: calc(1em * var(--chat-scale, 1)); }

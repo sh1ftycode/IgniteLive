@@ -6,54 +6,95 @@
 <title>Ignite · Now playing</title>
 <style>
 /*{{THEMES}}*/
+/* The cover, ringed by the music: bars that follow the cover's own outline and push out with the sound. Then the
+   title, the artist, who asked for it, and how far in it is. The music itself plays in Ignite, not here. */
 .wrap { height: 100%; padding: var(--gap); display: flex; align-items: center; }
-.card.np { width: 100%; display: flex; gap: 0.9em; align-items: center; }
+.card.np { width: 100%; display: flex; gap: 1.1em; align-items: center; overflow: hidden; }
+.np-glow { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0.35; border-radius: inherit;
+  background-position: center; background-size: cover; filter: blur(34px) saturate(1.6); transform: scale(1.3); }
+.card.np > :not(.np-glow) { position: relative; z-index: 1; }
+.halo { position: relative; flex: none; width: clamp(5.5em, calc(100vh - var(--gap) * 4.2), 16em); aspect-ratio: 1; margin: -0.4em 0; }
+.halo canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The cover sits inside the ring; a beat swells it a little. */
+.art { position: absolute; inset: 20%; overflow: hidden; background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  border-radius: min(var(--radius), 18%); transform: scale(calc(1 + var(--beat, 0) * 0.045));
+  box-shadow: 0 0.4em 1.4em rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent); }
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.art.yt img { transform: scale(1.34); } /* YouTube's 4:3 thumbnails carry black bars: crop them off. */
+.art .note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-accent); opacity: 0.85; }
+.art .note svg { width: 42%; height: 42%; }
+.body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.np .title { font-size: 1.4em; line-height: 1.15; margin-top: 0; }
+.artist { color: var(--muted); font-size: 0.86em; font-weight: 700; margin-top: 0.2em; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.who { display: flex; align-items: center; gap: 0.5em; margin-top: 0.55em; color: var(--muted); font-size: 0.72em; font-weight: 700; }
+.who b { color: var(--text); }
+.who:empty, .who[hidden] { display: none; }
+/* Three small bars that move with the low, middle and high notes. */
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 0.95em; flex: none; }
+.eq i { width: 3px; height: 20%; background: var(--accent); border-radius: 1px; box-shadow: var(--glow); }
+.np .bar { margin-top: 0.75em; }
+.np .bar > i { transition: none; }
+.np .times { font-variant-numeric: tabular-nums; }
+.card.idle .times, .card.idle .bar { visibility: hidden; }
+
+/* Tall sources (a phone-shaped Browser Source): the cover on top, everything centred under it. */
 @media (orientation: portrait) {
   .wrap { align-items: flex-start; }
-  .card.np { flex-direction: column; align-items: stretch; }
-  .art { width: 100% !important; }
+  .card.np { flex-direction: column; text-align: center; padding-top: calc(var(--gap) * 1.4); }
+  .halo { width: min(76%, 22em); }
+  .body { width: 100%; align-items: center; }
+  .who { justify-content: center; }
+  .np .bar { width: 100%; }
+  .np .times { width: 100%; }
 }
-/* The cover, the title and how long the song is. The music plays in Ignite's own player, not here. */
-.art { position: relative; flex: none; width: max(356px, 42%); aspect-ratio: 16 / 9; min-height: 200px;
-  border-radius: calc(var(--radius) / 2); overflow: hidden; background: #000; }
-.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.art .backdrop { object-fit: cover; filter: blur(24px) brightness(0.45); transform: scale(1.2); }
-.card.idle .art { display: none; }
-.body { flex: 1; min-width: 0; }
-/* Looks chosen in the link: &style=pill (a capsule with the cover inside) or &style=neon (a glowing outline in the
-   cover's colours). &bar=slim or &bar=large sets the size. The default card is unchanged. */
-html[data-style] .wrap { display: flex; align-items: center; justify-content: flex-start; height: 100%; padding: var(--gap); }
-html[data-style] .card.np { width: auto; max-width: 100%; display: flex; align-items: center; gap: 0.7em; position: relative;
-  overflow: hidden; padding: 0.45em 1.1em 0.45em 0.45em; height: 3.8em; background: rgba(10, 8, 22, 0.9); }
-html[data-style] .art { width: 3.1em !important; height: 3.1em !important; aspect-ratio: 1 / 1; min-height: 0; flex: none;
-  border-radius: 50%; display: block; }
-html[data-style] .body { min-width: 0; }
-html[data-style] .title { font-size: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html[data-style] .times { margin-top: 0; }
+
+/* Looks: &style=pill (a capsule, the cover round) and &style=neon (a glowing outline); &bar=slim or &bar=large. */
+html[data-style] .wrap { justify-content: flex-start; }
+html[data-style] .card.np { width: auto; max-width: 100%; flex-direction: row; text-align: left; gap: 0.75em;
+  padding: 0.35em 1.4em 0.35em 0.35em; }
+html[data-style] .halo { width: 4.6em; }
+html[data-style] .np .title { font-size: 1.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+html[data-style] .artist { font-size: 0.76em; }
+html[data-style] .who, html[data-style] .np .bar, html[data-style] .np .times { display: none; }
 html[data-style="pill"] .card.np { border-radius: 999px; }
-html[data-style="neon"] .card.np { border-radius: 14px; border: 2px solid var(--accent, #a78bfa);
-  box-shadow: 0 0 18px var(--accent, #a78bfa), inset 0 0 14px color-mix(in srgb, var(--accent, #a78bfa) 35%, transparent); }
-html[data-style="neon"] .art { border-radius: 10px; }
+html[data-style="pill"] .art { border-radius: 50%; }
+html[data-style="neon"] .card.np { border-radius: 14px; }
 </style>
 </head>
 <body>
 <div class="wrap"><section class="card np fade idle" id="card">
-  <div class="art">
-    <img class="backdrop" id="backdrop" alt="" referrerpolicy="no-referrer" hidden>
-    <img id="cover" alt="" referrerpolicy="no-referrer" hidden>
+  <div class="np-glow" id="glow"></div>
+  <div class="halo">
+    <canvas id="ring"></canvas>
+    <div class="art" id="art">
+      <div class="note" id="note"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 18.5a3 3 0 1 1-2-2.83V5.5l12-2.5v12a3 3 0 1 1-2-2.83V7.4L9 9.2z"/></svg></div>
+      <img id="cover" alt="" referrerpolicy="no-referrer" hidden>
+    </div>
   </div>
   <div class="body">
     <div class="title" id="title"></div>
-    <div class="times"><span id="dur"></span></div>
+    <div class="artist" id="artist"></div>
+    <div class="who" id="who"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span id="whoText"></span></div>
+    <div class="bar"><i id="fill"></i></div>
+    <div class="times"><span id="pos"></span><span id="dur"></span></div>
   </div>
 </section></div>
 <script>
 /*{{COMMON}}*/
 const $ = (id) => document.getElementById(id);
-let currentId = null;
+const BARS = 72;
+const sound = ST.music(BARS / 2); // Each half of the ring shows the whole range, bass at the top.
+const ring = $("ring");
+const draw = ring.getContext("2d");
+const eq = [...document.querySelectorAll(".eq i")];
+let currentId = null, duration = 0, position = 0, positionAt = 0, playing = false;
+let colours = null, coloursFor = "";
 
 function cover(current) {
-  return current.image || (/^[\w-]{11}$/.test(current.video_id) ? `https://i.ytimg.com/vi/${current.video_id}/hqdefault.jpg` : "");
+  if (current.image) return { url: current.image, yt: false };
+  if (/^[\w-]{11}$/.test(current.video_id)) return { url: `https://i.ytimg.com/vi/${current.video_id}/hqdefault.jpg`, yt: true };
+  return { url: "", yt: false };
 }
 
 function render(state) {
@@ -62,25 +103,131 @@ function render(state) {
   if (!current) {
     currentId = null;
     $("title").textContent = ST.t("overlay.nothing_playing", "Nothing playing");
-    $("dur").textContent = "";
+    $("artist").replaceChildren(...ST.tBold("overlay.queue_empty", "Request a song: {command}"));
+    $("who").hidden = true;
+    duration = 0;
   } else {
     if (current.id !== currentId) {
       $("card").classList.remove("swap");
       void $("card").offsetWidth; // Restart the theme's "new song" animation.
       $("card").classList.add("swap");
+      position = 0;
+      positionAt = performance.now();
     }
     currentId = current.id;
     $("title").textContent = current.title || current.video_id;
-    $("dur").textContent = current.duration_s ? ST.clock(current.duration_s) : "";
+    $("artist").textContent = current.channel || "";
+    $("who").hidden = !current.requested_by;
+    $("whoText").replaceChildren(...ST.tBold("overlay.requested_by", "Requested by {name}", { name: current.requested_by || "" }));
+    duration = current.duration_s || duration;
   }
-  const art = current ? cover(current) : "";
-  for (const id of ["cover", "backdrop"]) {
-    $(id).hidden = !art;
-    if (art && $(id).getAttribute("src") !== art) $(id).src = art;
-  }
+  const art = current ? cover(current) : { url: "", yt: false };
+  $("cover").hidden = !art.url;
+  $("note").hidden = !!art.url;
+  $("art").classList.toggle("yt", art.yt);
+  if (art.url && $("cover").getAttribute("src") !== art.url) $("cover").src = art.url;
+  $("glow").style.backgroundImage = art.url ? `url("${art.url.replace(/"/g, "%22")}")` : "";
 }
 
 ST.on("state", render);
+ST.on("progress", (p) => {
+  if (p.item_id !== currentId) return;
+  position = p.position;
+  positionAt = performance.now();
+  playing = p.playing;
+  if (p.duration) duration = p.duration;
+});
+
+// The theme's two accents, read back from the page so any colour format works.
+function themeColours() {
+  const style = getComputedStyle(document.documentElement);
+  const key = style.getPropertyValue("--accent") + style.getPropertyValue("--accent-2") + document.documentElement.dataset.theme;
+  if (key === coloursFor) return colours;
+  coloursFor = key;
+  const probe = document.createElement("canvas").getContext("2d");
+  const read = (name, fallback) => { probe.fillStyle = fallback; probe.fillStyle = style.getPropertyValue(name).trim() || fallback; return probe.fillStyle; };
+  colours = [read("--accent", "#7c6cff"), read("--accent-2", "#22c7e8")];
+  return colours;
+}
+
+// A point on the cover's outline (a rounded square, or a circle), `along` 0..1 clockwise from the top middle,
+// and the way out from it.
+function outline(along, half, radius) {
+  if (radius >= half - 0.5) {
+    const angle = along * Math.PI * 2 - Math.PI / 2;
+    return [Math.cos(angle) * half, Math.sin(angle) * half, Math.cos(angle), Math.sin(angle)];
+  }
+  const straight = 2 * (half - radius), corner = (Math.PI / 2) * radius, side = straight + corner;
+  let d = (along * side * 4 + straight / 2) % (side * 4); // Start at the top middle.
+  const sides = [[1, 0, 0, -1], [0, 1, 1, 0], [-1, 0, 0, 1], [0, -1, -1, 0]]; // direction, outward normal
+  for (let s = 0; s < 4; s++) {
+    const [dx, dy, nx, ny] = sides[s];
+    if (d < straight) {
+      const sx = [-(half - radius), half, half - radius, -half][s], sy = [-half, -(half - radius), half, half - radius][s];
+      return [sx + dx * d, sy + dy * d, nx, ny];
+    }
+    d -= straight;
+    if (d < corner) {
+      const cx = [half - radius, half - radius, -(half - radius), -(half - radius)][s];
+      const cy = [-(half - radius), half - radius, half - radius, -(half - radius)][s];
+      const angle = [-Math.PI / 2, 0, Math.PI / 2, Math.PI][s] + (d / corner) * (Math.PI / 2);
+      return [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius, Math.cos(angle), Math.sin(angle)];
+    }
+    d -= corner;
+  }
+  return [0, -half, 0, -1];
+}
+
+function frame(now) {
+  const { levels, beat } = sound(now);
+  document.documentElement.style.setProperty("--beat", beat.toFixed(3));
+  const dpr = window.devicePixelRatio || 1;
+  const size = Math.round(ring.clientWidth * dpr);
+  if (size > 0) {
+    if (ring.width !== size) { ring.width = size; ring.height = size; }
+    const art = $("art");
+    const half = (art.clientWidth / 2) * dpr * (1 + beat * 0.045);
+    const style = getComputedStyle(art);
+    const radius = Math.min(half, parseFloat(style.borderTopLeftRadius) * dpr || 0) || 0;
+    const room = size / 2 - half; // From the cover's edge to the canvas edge.
+    const [a, b] = themeColours();
+    draw.clearRect(0, 0, size, size);
+    draw.save();
+    draw.translate(size / 2, size / 2);
+    const gradient = draw.createConicGradient(-Math.PI / 2, 0, 0);
+    gradient.addColorStop(0, a); gradient.addColorStop(0.5, b); gradient.addColorStop(1, a);
+    draw.strokeStyle = gradient;
+    draw.lineCap = "round";
+    draw.lineWidth = Math.max(1.5 * dpr, ((Math.PI * 2 * (half + room * 0.3)) / BARS) * 0.5);
+    draw.shadowColor = a;
+    draw.shadowBlur = (4 + beat * 14) * dpr;
+    draw.beginPath();
+    const gap = room * 0.12, reach = room * 0.84;
+    for (let i = 0; i < BARS; i++) {
+      const along = i / BARS;
+      const band = Math.min(levels.length - 1, Math.floor((along < 0.5 ? along : 1 - along) * 2 * levels.length));
+      const [x, y, nx, ny] = outline(along, half, radius);
+      const length = draw.lineWidth * 0.3 + levels[band] * reach;
+      draw.moveTo(x + nx * gap, y + ny * gap);
+      draw.lineTo(x + nx * (gap + length), y + ny * (gap + length));
+    }
+    draw.stroke();
+    draw.restore();
+  }
+  eq.forEach((bar, i) => { bar.style.height = `${20 + 80 * levels[[1, 8, 20][i]]}%`; });
+  if (duration > 0 && currentId !== null) {
+    const at = Math.min(duration, position + (playing ? (now - positionAt) / 1000 : 0));
+    $("fill").style.width = `${(at / duration) * 100}%`;
+    $("pos").textContent = ST.clock(at);
+    $("dur").textContent = ST.clock(duration);
+  } else {
+    $("fill").style.width = "0%";
+    $("pos").textContent = "";
+    $("dur").textContent = "";
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>

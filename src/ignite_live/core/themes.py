@@ -1,7 +1,7 @@
 """Themes: one set of colours that styles the dashboard and the overlays.
 
 A theme is five colours (background, panels, accent, second accent, text), a corner radius and an optional overlay
-font. The 21 built-in ones are read from the overlay stylesheet, so the overlays and the app can never disagree about
+font. The 31 built-in ones are read from the overlay stylesheet, so the overlays and the app can never disagree about
 what "Synthwave Sunset" looks like. Your own themes are saved as plain data in the settings.
 
 Plain data and arithmetic: ``palette_for`` turns a theme into the full ``Palette`` the desktop app (and the web
@@ -123,7 +123,7 @@ def _panel_for(bg: str) -> str:
 
 @lru_cache(maxsize=1)
 def builtin_themes() -> dict[str, Theme]:
-    """The 21 built-in themes, in the order the overlays list them."""
+    """The 31 built-in themes, in the order the overlays list them."""
     from ignite_live.overlay.server import THEMES
 
     try:

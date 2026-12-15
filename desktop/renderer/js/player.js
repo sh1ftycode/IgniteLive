@@ -4,6 +4,7 @@
 // only its position follows its place, every frame, so it can't drift when the sidebar or the page moves.
 
 import { h } from './dom.js';
+import { startLevels } from './levels.js';
 
 let frame = null;
 let box = null;
@@ -47,6 +48,12 @@ function tick() {
   place();
 }
 
+/** Hands a message to the player page (it passes the music's levels on to the overlays). */
+function postToPlayer(message) {
+  if (!frame || !loaded || !frame.contentWindow) return;
+  frame.contentWindow.postMessage(message, new URL(loaded).origin);
+}
+
 /** `slot` is the element the player should sit over right now; null hides it (the song keeps playing). */
 export function syncPlayer(state, slot) {
   const on = !!playerUrl(state);
@@ -58,6 +65,7 @@ export function syncPlayer(state, slot) {
   ensure();
   const url = playerUrl(state);
   if (url !== loaded) { loaded = url; frame.src = url; } // Never reload for no reason: it would cut the song off.
+  startLevels(postToPlayer); // Once: what the overlays' visualizer moves to.
   target = slot || null;
   if (!target) {
     box.hidden = true;

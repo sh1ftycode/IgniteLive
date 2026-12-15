@@ -207,10 +207,11 @@ good-looking live setup. Ignite puts all of that into one program.
   connections, keys, and passwords are never included. Importing shows what will
   change first.
 - **Overlays:** now playing (which plays the music), up next, visualizer, chat,
-  gift/follow alerts, and goal bars for OBS, in 21 themes (Minimal, Neon Arcade, Esports HUD,
+  gift/follow alerts, and goal bars for OBS, in 31 themes (Minimal, Neon Arcade, Esports HUD,
   Retro 8-bit, Cozy Lo-fi, Synthwave Sunset, Cyberpunk, Frosted Glass, Hacker
   Terminal, Fantasy Quest, Pastel Kawaii, Blood Moon, Deep Ocean,
-  Neo-Brutalist, the seasons Spring, Summer, Autumn and Winter, and the
+  Neo-Brutalist, Vinyl Lounge, Aurora, Comic Pop, Y2K Chrome, Matcha Café,
+  Pocket Handheld, Film Noir, Molten, Cosmos, Paper Cut, the seasons Spring, Summer, Autumn and Winter, and the
   holidays Halloween, Thanksgiving and Christmas), each with its own
   animations, that switch live from the app. **Seasonal** follows the calendar
   by itself: Halloween from October 15, Thanksgiving through Thanksgiving Day,

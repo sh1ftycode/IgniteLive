@@ -180,7 +180,7 @@ class Settings:
     music_radio_seeds: list[str] = field(default_factory=list)  # Video IDs chat requested, newest first.
     chat_popout_geometry: str = ""  # Qt saveGeometry(), base64
     chat_popout_locked: bool = False  # Picture-in-picture chat: locked in place, ignores clicks.
-    chat_popout_opacity: int = 55  # How solid its background is, 0 (clear) to 100; the text stays solid.
+    chat_popout_opacity: int = 0  # How solid its background is, 0 (clear) to 100; each message keeps its own backing.
     chat_popout_stats: bool = True  # Its viewer and follower counts.
     chat_popout_music: bool = True  # Its music buttons.
     chat_text_size: int = 100  # Chat panel text, percent of normal (70-200): Ctrl + mouse wheel over it.

@@ -7,6 +7,16 @@
 /*{{THEMES}}*/
 .wrap { height: 100%; padding: var(--gap); }
 .rows { margin-top: 0.6em; }
+/* Each song: its place, its cover, the title with who asked for it, and how long it is. */
+.rows li.song-row { grid-template-columns: 1.4em 2.6em 1fr auto; align-items: center; }
+.thumb { width: 2.6em; aspect-ratio: 1; border-radius: min(var(--radius), 0.5em); overflow: hidden; position: relative;
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.34); }
+.thumb img.own { transform: none; }
+.song-text { min-width: 0; display: flex; flex-direction: column; }
+.song-text .song { font-size: 0.92em; }
+.song-text .who { font-size: 0.72em; }
+.len { color: var(--muted); font-size: 0.72em; font-variant-numeric: tabular-nums; }
 .empty { color: var(--muted); font-size: 0.8em; margin-top: 0.6em; }
 .empty b { color: var(--accent); }
 </style>
@@ -27,9 +37,20 @@ ST.on("state", (state) => {
   empty.replaceChildren(...ST.tBold("overlay.queue_empty", "Request a song: {command}"));
   empty.hidden = upcoming.length > 0;
   document.getElementById("rows").replaceChildren(...upcoming.map((item, i) => {
-    const li = ST.el("li");
-    li.append(ST.el("span", "num", String(i + 1)), ST.el("span", "song", item.title || item.video_id),
-      ST.el("span", "who", item.requested_by));
+    const li = ST.el("li", "song-row");
+    const thumb = ST.el("span", "thumb");
+    const art = item.image || (/^[\w-]{11}$/.test(item.video_id) ? `https://i.ytimg.com/vi/${item.video_id}/hqdefault.jpg` : "");
+    if (art) {
+      const img = ST.el("img", item.image ? "own" : null);
+      img.alt = "";
+      img.referrerPolicy = "no-referrer";
+      img.src = art;
+      img.onerror = () => img.remove();
+      thumb.append(img);
+    }
+    const text = ST.el("span", "song-text");
+    text.append(ST.el("span", "song", item.title || item.video_id), ST.el("span", "who", item.requested_by || ""));
+    li.append(ST.el("span", "num", String(i + 1)), thumb, text, ST.el("span", "len", item.duration_s ? ST.clock(item.duration_s) : ""));
     return li;
   }));
 });

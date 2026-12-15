@@ -1,24 +1,30 @@
 /* The floating chat window: a small frosted panel over whatever is behind it. Its own page, so it styles itself. */
 html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; }
+/* app.css paints the main window's body for the classic look; this window must stay see-through in every look. */
+:root[data-look] body, :root:not([data-look]) body { background: transparent; }
 body { font: 400 13px/1.4 'Inter', system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
 button, input { font: inherit; color: inherit; }
 
 #popout { position: relative; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
 
-/* The panel behind everything. Its opacity is the streamer's "Background" setting. */
+/* The panel behind everything. Its opacity is the streamer's "Background" setting, clear by default: each message
+   carries its own backing, so the chat reads over any game. */
 .popout-bg { position: absolute; inset: 0; z-index: 0; border-radius: 14px; pointer-events: none;
-  background: color-mix(in srgb, var(--bg) calc(var(--popout-opacity, 55%)), transparent);
+  background: color-mix(in srgb, var(--bg) calc(var(--popout-opacity, 0%)), transparent);
   border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
 #popout.locked .popout-bg { border-color: transparent; box-shadow: none; }
 #popout > :not(.popout-bg) { position: relative; z-index: 1; }
-#popout.locked .popout-bg { background: color-mix(in srgb, var(--bg) calc(var(--popout-opacity, 55%) * .6), transparent); }
+#popout.locked .popout-bg { background: color-mix(in srgb, var(--bg) calc(var(--popout-opacity, 0%) * .6), transparent); }
 
 /* Header: the drag handle, tabs and buttons. Solid enough to read over anything. */
 .popout-header { -webkit-app-region: drag; display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 6px;
   border-radius: 10px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--border); }
 .popout-header > * { -webkit-app-region: no-drag; }
-#popout.locked .popout-header { background: color-mix(in srgb, var(--panel) 88%, transparent); border-color: var(--accent); }
+#popout.locked .popout-header { background: color-mix(in srgb, var(--panel) 88%, transparent); border-color: var(--accent);
+  opacity: .3; transition: opacity 180ms ease; }
+/* Locked, the header steps back until the pointer comes to it (main.js lets the pointer reach only the header). */
+#popout.locked .popout-header:hover { opacity: 1; }
 .popout-tabs { display: flex; gap: 2px; background: var(--bg); padding: 2px; border-radius: 8px; }
 .popout-tab { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px;
   background: none; color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 500; }
@@ -37,16 +43,27 @@ button, input { font: inherit; color: inherit; }
   background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--border); font-size: 11px; font-variant-numeric: tabular-nums; }
 .popout-chip.strong { background: color-mix(in srgb, var(--accent) 35%, var(--panel)); border-color: transparent; font-weight: 600; }
 
-/* Body: the chat list or the viewer list fills the rest. */
+/* Body: the chat list or the viewer list fills the rest. Each message is its own soft bubble, and the space
+   between bubbles stays clear, so the game shows through. */
 .popout-body { flex: 1; min-height: 0; position: relative; border-radius: 10px; }
-.popout-list { position: absolute; inset: 0; overflow: auto; padding: 0 2px; }
-.popout-list .chat-row { background: none; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); height: auto; min-height: 44px; padding: 6px 8px; }
-.popout-list .chat-row:hover { background: color-mix(in srgb, var(--panel) 40%, transparent); }
-.popout-list .avatar { width: 26px; height: 26px; font-size: 10px; }
-.popout-list .chat-body .who b { font-size: 12px; }
-.popout-list .chat-body .text { font-size: 13px; color: var(--text); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.popout-list { position: absolute; inset: 0; overflow: auto; padding: 0 2px; scrollbar-width: none; }
+.popout-list::-webkit-scrollbar { display: none; }
+.popout-list .rows { display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; min-height: 100%; }
+.popout-list .chat-row { height: auto; min-height: 0; contain-intrinsic-size: auto 46px; gap: 9px; padding: 7px 11px 8px 8px;
+  border: 0; border-radius: 14px; align-items: center;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent), 0 2px 10px rgba(0,0,0,.22); }
+.popout-list .chat-row:hover { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+.popout-list .avatar { width: 28px; height: 28px; font-size: 10px; align-self: flex-start;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent); }
+.popout-list .chat-body .who { gap: 5px; }
+.popout-list .chat-body .who b { font-size: 12px; color: color-mix(in srgb, var(--accent) 55%, var(--text)); }
+.popout-list .chat-body .who .small { font-size: 10px; opacity: .75; }
+.popout-list .chat-body .text { font-size: 13px; color: var(--text); line-height: 1.35; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
 .popout-list .badge { font-size: 10px; height: 16px; }
-.popout-list .chat-row.gift { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.popout-list .chat-row.gift { background: color-mix(in srgb, var(--accent) 30%, color-mix(in srgb, var(--bg) 80%, transparent));
+  box-shadow: inset 3px 0 0 var(--accent), 0 2px 12px color-mix(in srgb, var(--accent) 30%, transparent); }
+.popout-list .chat-row.keyword { box-shadow: inset 3px 0 0 var(--warn), 0 2px 10px rgba(0,0,0,.22); }
 .popout-audience { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 4px; }
 .popout-person { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--panel) 60%, transparent); }
 .popout-person .avatar { width: 24px; height: 24px; font-size: 10px; flex: none; }

@@ -5,6 +5,30 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 2.0.5
+
+### New
+
+- **Now Playing shows the cover, ringed by a visualizer.** The song's cover art sits in a ring of bars that moves to
+  the music, with the title, the artist, who asked for it and how far it has played. The video stays in Ignite.
+- **The visualizer hears the song.** The Now Playing and Visualizer overlays move to Ignite's own sound and pulse on
+  the beat. Only Ignite is heard, never the rest of your computer.
+- **10 new overlay themes:** Vinyl Lounge, Aurora, Comic Pop, Y2K Chrome, Matcha Café, Pocket Handheld, Film Noir,
+  Molten, Cosmos and Paper Cut.
+- **Lock the pop-out chat from the Chat page or the tray.** Locked, every click goes through it to your game.
+
+### Changed
+
+- **The pop-out chat is see-through.** Each message has its own soft backing, so it reads over any game. Locked, its
+  header fades until you point at it.
+- **Every overlay theme is restyled,** and the queue shows each song's cover and length.
+
+### Fixed
+
+- **The pop-out chat opens with the chat so far,** not empty, and the Chat page follows new messages without
+  scrolling.
+- **Hyprland: the pop-out chat floats and stays on top** instead of opening as a tiled window.
+
 ## 2.0.4
 
 ### New

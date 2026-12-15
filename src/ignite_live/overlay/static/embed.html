@@ -47,6 +47,12 @@ function apply(state) {
 }
 
 ST.on("state", apply);
+// Ignite's window hears the music (desktop/renderer/js/levels.js) and hands the levels here, for the overlays.
+window.addEventListener("message", (event) => {
+  if (window.parent === window || event.source !== window.parent) return;
+  const m = event.data;
+  if (m && m.type === "levels") ST.send({ type: "levels", bins: m.bins, beat: m.beat });
+});
 // The app's Previous button: start the song over (or jump within it).
 ST.on("seek", (message) => {
   if (!ready || loaded === null || message.item_id !== loaded) return;

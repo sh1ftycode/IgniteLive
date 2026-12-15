@@ -106,7 +106,7 @@ function drawMusic(state) {
 
 function applySettings(state) {
   const s = state.settings || {};
-  root.style.setProperty('--popout-opacity', `${Math.max(0, Math.min(100, s.chat_popout_opacity ?? 55))}%`);
+  root.style.setProperty('--popout-opacity', `${Math.max(0, Math.min(100, s.chat_popout_opacity ?? 0))}%`);
   stats.hidden = !s.chat_popout_stats;
   drawMusic(state);
   const pct = Math.max(70, Math.min(200, s.chat_popout_text_size ?? 100));
@@ -146,7 +146,7 @@ function toggleMenu(force) {
     checkbox('Viewer and follower counts', !!s.chat_popout_stats, (on) => saveSetting({ chat_popout_stats: on })),
     checkbox('Music buttons', !!s.chat_popout_music, (on) => saveSetting({ chat_popout_music: on })),
     h('div', { class: 'popout-menu-title' }, 'Look'),
-    slider('Background', s.chat_popout_opacity ?? 55, 0, 100, '%', (v) => saveSetting({ chat_popout_opacity: v })),
+    slider('Background', s.chat_popout_opacity ?? 0, 0, 100, '%', (v) => saveSetting({ chat_popout_opacity: v })),
     slider('Text size', s.chat_popout_text_size ?? 100, 70, 200, '%', (v) => saveSetting({ chat_popout_text_size: v })));
   root.append(menu);
 }

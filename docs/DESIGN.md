@@ -694,7 +694,7 @@ docks are separated by background, not boxes; tabs are flat with an orange
 underline; only Start Streaming and Panic are filled. Buttons take `primary` /
 `live` / `danger` Qt properties. Code that paints its own colours reads
 `colors()` and listens to `theme_changed()`. The overlays
-keep their own 21 themes (`overlay/static/themes.css`), seasons and holidays included, chosen
+keep their own 31 themes (`overlay/static/themes.css`), seasons and holidays included, chosen
 separately from the app mode.
 
 **Updates** (`core/updates.py`, `ui/updates.py`): the app reads GitHub's

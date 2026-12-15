@@ -7,6 +7,7 @@ import { matches } from '../renderer/js/palette.js';
 import { matchesKeyword } from '../renderer/js/pages/chat.js';
 import { groupOf, listed } from '../renderer/js/pages/preferences.js';
 import { checklist, guideProgress } from '../renderer/js/progress.js';
+import { BANDS, bandEdges, bandLevels, beatFollower } from '../renderer/js/levels.js';
 
 // Pages import without a browser; they only touch the document when something is drawn.
 
@@ -139,4 +140,29 @@ test('rule and action editors know which fields each kind needs', async () => {
   const rule = blankRule('gift');
   assert.equal(rule.trigger.kind, 'gift');
   assert.equal(rule.actions.length, 1);
+});
+
+test('the visualizer bands cover low to high notes without gaps', () => {
+  const edges = bandEdges(48000, 2048);
+  assert.equal(edges.length, BANDS);
+  for (const [from, to] of edges) assert.ok(from >= 1 && to > from && to <= 1024);
+  for (let i = 1; i < edges.length; i += 1) assert.ok(edges[i][0] >= edges[i - 1][0]);
+  const data = new Uint8Array(1024);
+  data[edges[0][0]] = 200;
+  data[edges[BANDS - 1][1] - 1] = 90;
+  const levels = bandLevels(data, edges);
+  assert.equal(levels[0], 200);
+  assert.equal(levels[BANDS - 1], 90);
+});
+
+test('a bass hit is a beat that then falls away', () => {
+  const follow = beatFollower();
+  const quiet = new Array(BANDS).fill(20);
+  const loud = new Array(BANDS).fill(20).fill(230, 0, 6);
+  let t = 0;
+  for (let i = 0; i < 30; i += 1) assert.equal(follow(quiet, (t += 33)), 0);
+  assert.equal(follow(loud, (t += 33)), 1);
+  const after = follow(quiet, (t += 33));
+  assert.ok(after > 0 && after < 1);
+  assert.equal(follow(loud, (t += 33)), after * 0.82 >= 0.01 ? Math.round(after * 0.82 * 100) / 100 : 0, 'no second hit within 240 ms');
 });

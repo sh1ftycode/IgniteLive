@@ -148,7 +148,7 @@ const ST = (() => {
         return;
       }
       if (demo && message.type === "state") message = { ...message, queue: DEMO_QUEUE };
-      if (demo && ["chat", "progress", "goals", "leaderboards", "leader", "game", "game_over", "reply"].includes(message.type)) return; // Only sample data in a preview.
+      if (demo && ["chat", "progress", "levels", "goals", "leaderboards", "leader", "game", "game_over", "reply"].includes(message.type)) return; // Only sample data in a preview.
       if (message.type === "state") {
         applyTheme(message.theme);
         applyStyle(message.style);
@@ -263,5 +263,40 @@ const ST = (() => {
     return el("span", `badge platform platform-${m.platform}`, m.platform_name || m.platform);
   }
 
-  return { on, send, el, clock, avatar, params, t, tBold, platformBadge, demo, file, get mode() { return mode; } };
+  // The music's sound for the visualizers: `count` levels from 0 to 1 (low notes first) and a beat from 0 to 1.
+  // Ignite sends what its player sounds like about 30 times a second (on this PC). Without it (hosted overlays, or
+  // while Ignite cannot hear its player) the levels are made up: moving while a song plays, settling when it stops.
+  function music(count) {
+    const out = new Float32Array(count);
+    const seeds = Array.from({ length: count }, (_, i) => [Math.random() * 6.28, 0.6 + Math.random() * 1.4, i / count]);
+    let heard = null, heardAt = -1e9, heardBeat = 0, hasSong = false, playing = null, progressAt = -1e9, energy = 0;
+    on("levels", (m) => { heard = m.bins; heardAt = performance.now(); heardBeat = m.beat || 0; });
+    on("state", (s) => { hasSong = !!(s.queue && s.queue.current); });
+    on("progress", (p) => { playing = p.playing; progressAt = performance.now(); });
+    return function sample(now) {
+      if (now - heardAt < 1200) {
+        const n = heard.length;
+        for (let i = 0; i < count; i++) {
+          const at = (i / Math.max(1, count - 1)) * (n - 1), lo = Math.floor(at), hi = Math.min(n - 1, lo + 1);
+          const raw = (heard[lo] + (heard[hi] - heard[lo]) * (at - lo)) / 255;
+          const v = Math.min(1, raw * (0.8 + 0.55 * (i / count))); // Treble is quieter: lift it a little.
+          out[i] += (v - out[i]) * (v > out[i] ? 0.55 : 0.2); // Quick to rise, slower to fall.
+        }
+        return { levels: out, beat: heardBeat, heard: true };
+      }
+      const active = hasSong && (now - progressAt < 2500 ? playing : true);
+      energy += ((active ? 1 : 0) - energy) * 0.05;
+      const t = now / 1000;
+      const beat = energy * Math.pow(Math.max(0, Math.sin(t * Math.PI * 2 * 0.95)), 6); // About 114 beats a minute.
+      for (let i = 0; i < count; i++) {
+        const [phase, rate, pos] = seeds[i];
+        const wave = 0.5 + 0.5 * Math.sin(t * 3.1 * rate + phase) * Math.sin(t * 1.7 + pos * 9);
+        const target = energy * (1 - pos * 0.55) * (0.25 + 0.5 * wave + 0.35 * beat * (pos < 0.35 ? 1 : 0.4));
+        out[i] += (target - out[i]) * 0.22;
+      }
+      return { levels: out, beat, heard: false };
+    };
+  }
+
+  return { on, send, el, clock, avatar, params, t, tBold, platformBadge, demo, file, music, get mode() { return mode; } };
 })();

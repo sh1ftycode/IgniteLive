@@ -60,6 +60,16 @@ THEMES = {
     "bloodmoon": "Blood Moon",
     "ocean": "Deep Ocean",
     "brutal": "Neo-Brutalist",
+    "vinyl": "Vinyl Lounge",
+    "aurora": "Aurora",
+    "comic": "Comic Pop",
+    "chrome": "Y2K Chrome",
+    "matcha": "Matcha Café",
+    "handheld": "Pocket Handheld",
+    "noir": "Film Noir",
+    "molten": "Molten",
+    "cosmos": "Cosmos",
+    "papercut": "Paper Cut",
     "spring": "Spring",
     "summer": "Summer",
     "autumn": "Autumn",
@@ -72,6 +82,11 @@ THEMES = {
 # Pages for the app's previews, not for OBS: every theme side by side, and the page each tile shows.
 PREVIEW_PAGES = ("gallery", "showcase")
 MUSIC_PAGE = "nowplaying"  # The overlay that shows the song requests (cover, title, length).
+# What the music sounds like (from Ignite's own player), about 30 times a second: only for the overlays that move to it,
+# on this PC (never through the relay), and skipped for an overlay that is not keeping up.
+LEVEL_PAGES = frozenset({MUSIC_PAGE, "visualizer"})
+LEVEL_BANDS = 64
+LEVEL_BACKLOG = 16_384  # Bytes waiting to go to one overlay: past this, its levels are dropped until it catches up.
 EMBED_PAGE = "embed"  # Ignite's own player: the only copy that plays the music. Not an OBS overlay.
 # Old page names, still served so Browser Sources added before keep working.
 PAGE_ALIASES = {"player": MUSIC_PAGE}
@@ -151,6 +166,7 @@ class OverlayServer:
         self._sockets: set[web.WebSocketResponse] = set()
         self._previews: set[web.WebSocketResponse] = set()  # Gallery and &demo=1 pages: not counted as overlays.
         self._pages: dict[web.WebSocketResponse, str] = {}  # Which overlay each socket is (for the checklist).
+        self._transports: dict[web.WebSocketResponse, asyncio.Transport] = {}  # To see when one falls behind (levels).
         self._players: list[web.WebSocketResponse] = []  # Open Now Playing overlays, oldest first.
         self._audio: web.WebSocketResponse | None = None  # The one of them that plays the music.
         self._state: dict = {
@@ -478,6 +494,8 @@ class OverlayServer:
         page = PAGE_ALIASES.get(request.query.get("page", ""), request.query.get("page", ""))
         if page in PAGES:
             self._pages[ws] = page
+        if request.transport is not None:
+            self._transports[ws] = request.transport
         self._sockets.add(ws)
         if page == EMBED_PAGE and ws not in self._previews:
             self._players.insert(0, ws)  # Ignite's own player is the only one that plays the music.
@@ -513,6 +531,11 @@ class OverlayServer:
                     self.on_player_message(data)
                 elif data.get("type") == "choose_theme" and data.get("theme") in THEMES and self.on_choose_theme:
                     self.on_choose_theme(data["theme"])
+                elif kind == "levels":
+                    if ws is self._audio:
+                        levels = _levels(data)
+                        if levels is not None:
+                            await self._send_levels(levels)
                 elif data.get("type") == "progress":
                     # From the copy that plays; other Now Playing copies and the visualizer follow it.
                     self._progress = _progress(data)
@@ -523,6 +546,7 @@ class OverlayServer:
             self._sockets.discard(ws)
             self._previews.discard(ws)
             self._pages.pop(ws, None)
+            self._transports.pop(ws, None)
             was_player = ws in self._players or ws is self._audio
             if ws in self._players:
                 self._players.remove(ws)
@@ -530,6 +554,19 @@ class OverlayServer:
                 await self._choose_audio()  # Another open copy takes over the music.
             self._clients_changed()
         return ws
+
+    async def _send_levels(self, levels: dict) -> None:
+        text = json.dumps(levels)
+        for ws, page in list(self._pages.items()):
+            if page not in LEVEL_PAGES or ws.closed or ws in self._previews:
+                continue
+            transport = self._transports.get(ws)
+            if transport is None or transport.is_closing() or transport.get_write_buffer_size() > LEVEL_BACKLOG:
+                continue
+            try:
+                await ws.send_str(text)
+            except ConnectionError:
+                pass  # Its own handler cleans up.
 
     async def _choose_audio(self) -> None:
         """Ignite's own player, else the oldest open Now Playing overlay, plays the music; tell them when that changes."""
@@ -558,6 +595,18 @@ def _media(folder: Path | None, name: str, pattern) -> Path | None:
         return None
     path = folder / name
     return path if path.is_file() and path.parent.resolve() == folder.resolve() else None
+
+
+def _levels(data: dict) -> dict | None:
+    """Keep a levels report only when it is what the player sends: up to LEVEL_BANDS whole numbers 0-255 and a beat."""
+    bins, beat = data.get("bins"), data.get("beat")
+    if not isinstance(bins, list) or not 0 < len(bins) <= LEVEL_BANDS:
+        return None
+    if not all(isinstance(b, int) and not isinstance(b, bool) and 0 <= b <= 255 for b in bins):
+        return None
+    if isinstance(beat, bool) or not isinstance(beat, (int, float)) or not 0 <= beat <= 1:
+        beat = 0
+    return {"type": "levels", "bins": bins, "beat": round(float(beat), 2)}
 
 
 def _progress(data: dict) -> dict:
