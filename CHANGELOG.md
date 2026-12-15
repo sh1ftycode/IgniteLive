@@ -28,6 +28,7 @@ For versions before 1.6.1, see the
 - **The pop-out chat opens with the chat so far,** not empty, and the Chat page follows new messages without
   scrolling.
 - **Hyprland: the pop-out chat floats and stays on top** instead of opening as a tiled window.
+- **Hosted links wear your overlay Look and Size** (Pill, Neon; Small, Large), like the overlays on your PC.
 
 ## 2.0.4
 

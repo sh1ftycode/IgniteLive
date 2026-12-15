@@ -3646,6 +3646,8 @@ class Controller:
             self.runtime.submit(self._push_overlay_texts())
         if overlay_style_of(new) != overlay_style_of(old):
             self.runtime.submit(self.overlay.set_style(overlay_style_of(new)))
+        if (new.overlay_look, new.overlay_size) != (old.overlay_look, old.overlay_size):
+            self.runtime.submit(self.overlay.send_state())  # _apply_settings has set them.
         if any(getattr(new, f.name) != getattr(old, f.name) for f in fields(Settings)
                if f.name.startswith("tts_") or f.name in ("texts", "command_prefix")):
             self.apply_tts()

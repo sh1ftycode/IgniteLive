@@ -171,7 +171,7 @@ class OverlayServer:
         self._audio: web.WebSocketResponse | None = None  # The one of them that plays the music.
         self._state: dict = {
             "type": "state", "queue": {"current": None, "upcoming": []}, "volume": 60, "theme": "minimal",
-            "texts": {}, "style": overlay_style(), "quiet": False, "paused": False,
+            "texts": {}, "style": overlay_style(), "quiet": False, "paused": False, "look": {"style": "", "bar": ""},
         }
         self._progress: dict | None = None
         self._goals: dict = {"type": "goals", "goals": []}
@@ -212,9 +212,14 @@ class OverlayServer:
                 "api": f"ws://{base}{api.PREFIX}/ws"}
 
     def set_look(self, look: str, size: str) -> None:
-        """The look and size every page is served in from now on (already open pages keep theirs until reloaded)."""
+        """The look and size every page is served in from now on. They also go in the state, for pages this server
+        doesn't serve (hosted links): those wear them from their next state (send_state)."""
         self.look = look if look in LOOKS else "classic"
         self.size = size if size in SIZES else "normal"
+        self._state = {**self._state, "look": {"style": "" if self.look == "classic" else self.look, "bar": SIZES[self.size]}}
+
+    async def send_state(self) -> None:
+        await self._broadcast(self._state)
 
     def url(self, page: str = MUSIC_PAGE, theme: str = "") -> str:
         """``theme`` pins this one overlay to a theme instead of following the app's choice."""

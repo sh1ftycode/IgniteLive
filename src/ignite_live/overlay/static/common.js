@@ -26,6 +26,23 @@ const ST = (() => {
     document.documentElement.dataset.theme = pinnedTheme || theme || "minimal";
   }
 
+  // The look and size chosen in Ignite, for hosted pages (Ignite's own server also writes them into the page).
+  // A &style= or &bar= in the link keeps that overlay's own. An older Ignite sends no look: the page keeps its.
+  const pinnedStyle = params.get("style") === "pill" || params.get("style") === "neon";
+  const pinnedBar = params.get("bar") === "slim" || params.get("bar") === "large";
+  function applyLook(look) {
+    if (!look) return;
+    const data = document.documentElement.dataset;
+    if (!pinnedStyle) {
+      if (look.style === "pill" || look.style === "neon") data.style = look.style;
+      else delete data.style;
+    }
+    if (!pinnedBar) {
+      if (look.bar === "slim" || look.bar === "large") data.bar = look.bar;
+      else delete data.bar;
+    }
+  }
+
   // Preferences → Appearance: accent colours, font, and custom CSS on top of the theme.
   // Inline custom properties on <html> win over every theme's own values.
   function applyStyle(style) {
@@ -151,6 +168,7 @@ const ST = (() => {
       if (demo && ["chat", "progress", "levels", "goals", "leaderboards", "leader", "game", "game_over", "reply"].includes(message.type)) return; // Only sample data in a preview.
       if (message.type === "state") {
         applyTheme(message.theme);
+        applyLook(message.look);
         applyStyle(message.style);
         texts = message.texts || {};
       }
