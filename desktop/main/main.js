@@ -12,6 +12,7 @@ const security = require('./security');
 const validate = require('./validate');
 const { createUpdater } = require('./updater');
 const { TikTokService } = require('./tiktok');
+const { TikTokBrowser } = require('./tiktok-browser');
 const hyprland = require('./hyprland');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
@@ -36,7 +37,8 @@ let flushTimer = null;
 let windowLoaded = false; // Until the window has loaded, what the core reports waits for it (the core starts first).
 let prefs = null;
 let updater = null; // Only in the installed app: electron-updater has nothing to check from source.
-const tiktok = new TikTokService({ log: (message) => log(message) });
+const tiktokBrowser = new TikTokBrowser({ electron: { app, BrowserWindow, session }, log: (message) => log(message) });
+const tiktok = new TikTokService({ log: (message) => log(message), browser: tiktokBrowser });
 const backend = new Backend({
   packaged: app.isPackaged,
   resourcesPath: process.resourcesPath,
@@ -256,6 +258,7 @@ function createWindow() {
   win.on('closed', () => {
     win = null;
     closePopout(); // Without it the pop-out could be the only window left, with no way back to the main one.
+    if (!quitting && !tray) app.quit(); // The hidden TikTok chat window must not keep Ignite running.
   });
   // The window shows the app and nothing else: no navigation away, no new windows.
   win.webContents.on('will-navigate', (event, url) => {
@@ -566,6 +569,20 @@ function registerIpc() {
     if (result.canceled || !result.filePaths.length) return null;
     return core().post('/call', { name: 'set_background_file', args: { path: result.filePaths[0] } });
   });
+  // TikTok chat read from TikTok's own page too, signed in as you (main/tiktok-browser.js).
+  handle('ignite:tiktok-browser', async (action) => {
+    if (action === 'status') return tiktokBrowser.signedIn();
+    if (action === 'sign-in') {
+      const signedIn = await tiktokBrowser.signIn();
+      if (signedIn) tiktok.readWithBrowser();
+      return signedIn;
+    }
+    if (action === 'sign-out') {
+      await tiktokBrowser.signOut();
+      return false;
+    }
+    throw new validate.InvalidMessage('bad TikTok browser action');
+  });
   handle('ignite:retry-core', () => {
     backend.retry();
     return true;
@@ -610,7 +627,7 @@ function checkForUpdates() {
 function stopEverything() {
   closePopout();
   if (client) client.close();
-  return backend.stop().finally(() => tiktok.close());
+  return backend.stop().finally(() => { tiktok.close(); tiktokBrowser.close(); });
 }
 
 /** Hands over to the downloaded update. The caller has stopped the core already, so nothing stays locked. */

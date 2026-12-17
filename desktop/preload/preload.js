@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('ignite', Object.freeze({
   setPopoutLocked: (locked) => invoke('ignite:popout-lock', locked),
   info: () => invoke('ignite:info'),
   retryCore: () => invoke('ignite:retry-core'),
+  /** TikTok chat from TikTok's own page, signed in as you: 'status', 'sign-in' or 'sign-out'. Resolves to whether you are signed in. */
+  tiktokBrowser: (action) => invoke('ignite:tiktok-browser', action),
   /** Updates: 'check', 'download' (the Update button) or 'restart' (install the ready update now). */
   update: (action) => invoke('ignite:update', action),
   openLogs: () => invoke('ignite:open-logs'),

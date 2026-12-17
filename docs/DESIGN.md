@@ -442,7 +442,7 @@ Ignite itself says, shows and plays.
 
 Each place is switchable (`mod_filter_*`):
 - **TTS:** the message isn't read; a blocked name is read as "someone".
-- **Chat overlay, alerts and Discord:** the word becomes `***`, or with
+- **Chat overlay and alerts:** the word becomes `***`, or with
   `mod_chat_mode = "hide"` the message is left out.
 - **Songs:** refused before searching, and again on the found title and
   channel.

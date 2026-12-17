@@ -26,6 +26,7 @@ ROLES = ("everyone", "followers", "mods")
 SYNCED_FIELDS = (
     "stream_title",
     "volume",
+    "music_requests",
     "request_role",
     "skip_role",
     "user_cooldown_s",
@@ -164,6 +165,7 @@ class Settings:
     # Experimental: change the title or category while live, by restarting the LIVE with a new key.
     experimental_relaunch: bool = False
     volume: int = 60
+    music_requests: bool = True  # Off: chat can't request songs (the request command is switched off).
     request_role: str = "everyone"
     skip_role: str = "mods"
     user_cooldown_s: int = 30
@@ -188,11 +190,8 @@ class Settings:
     # Twitch publishes viewer and follower counts only to signed-in apps; these come from DecAPI (decapi.me),
     # a public service that is sent your channel name. Off: Twitch shows chat and chatters only.
     twitch_stats: bool = True
-    # Discord bridge (the webhook URL itself is a secret: it lives in the keychain).
+    # Discord: a post when you press Go Live (the webhook URL itself is a secret: it lives in the keychain).
     discord_enabled: bool = False
-    discord_comments: bool = True
-    discord_gifts: bool = True
-    discord_follows: bool = False
     # Text to speech (voices come from the OS: SAPI/WinRT on Windows, macOS voices, speech-dispatcher on Linux).
     tts_enabled: bool = False
     tts_platforms: list[str] = field(default_factory=lambda: ["tiktok", "twitch", "youtube"])

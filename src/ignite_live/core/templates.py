@@ -142,18 +142,12 @@ TEMPLATES: tuple[Template, ...] = (
              ("gift", "count", "times", "value", "amount", "message", "platform")),
     Template("overlay.alert_follow_title", "Overlays", "Alert: follow heading", "New follower", ("platform",)),
     Template("overlay.alert_follow_text", "Overlays", "Alert: follow text", "just followed", ("platform",)),
-    # Discord bridge. Viewer text is escaped; your own template text is sent as written (Discord markdown works).
-    Template("discord.comment", "Discord", "Comment", "[{platform}] **{user}**{badge}: {message}",
-             ("user", "badge", "platform", "message")),
-    Template("discord.gift", "Discord", "Gift", "[{platform}] **{user}**{badge} sent **{gift}**{times}{value}",
-             ("user", "badge", "platform", "gift", "count", "times", "value", "amount", "message")),
-    Template("discord.follow", "Discord", "Follow", "[{platform}] **{user}**{badge} followed",
-             ("user", "badge", "platform")),
-    Template("discord.live", "Discord", "Went live", "**{creator} is LIVE on {platform}.** Chat is forwarded here.",
+    # Discord's go-live post. Your own template text is sent as written (Discord markdown works).
+    Template("discord.live", "Discord", "Went live", "**{creator} is LIVE on {platform}.** Come say hi!",
              ("creator", "platform")),
-    Template("discord.test", "Discord", "Test message", "Ignite is connected. Chat from {creator} will show up here.",
-             ("creator",)),
-    Template("discord.name", "Discord", "Webhook name", "LIVE chat · {creator}", ("creator",)),
+    Template("discord.test", "Discord", "Test message",
+             "Ignite is connected. When {creator} presses Go Live, it's posted here.", ("creator",)),
+    Template("discord.name", "Discord", "Webhook name", "LIVE · {creator}", ("creator",)),
 )
 
 BY_KEY = {template.key: template for template in TEMPLATES}

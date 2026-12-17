@@ -62,8 +62,8 @@ good-looking live setup. Ignite puts all of that into one program.
   gifts. Every tick of a TikTok gift combo floods the chat and fades away
   (the combo counts once, at its total), and "*name* joined" lines do the same.
   **Chat → Clear All Chats** empties the chat panel, the pop-out and the chat
-  overlay. Optionally forward it to a Discord channel through a webhook (File →
-  Preferences → Discord).
+  overlay. Optionally post to a Discord channel when you press Go Live, through a
+  webhook (File → Preferences → Discord).
 - **Chat text size:** the **A− / A+** buttons over the chat, or Ctrl + mouse
   wheel over it. The pop-out has its own size in its ☰ menu. Both are
   remembered.
@@ -149,7 +149,7 @@ good-looking live setup. Ignite puts all of that into one program.
   files do the same for one thing at a time. Simulated events never count in
   stream reports, points or leaderboards.
 - **Moderation (Preferences → Moderation):** one list of blocked words for text
-  to speech, chat and alerts on stream, Discord, song requests and rule alerts.
+  to speech, chat and alerts on stream, song requests and rule alerts.
   It matches whole words and sees through dodges like `b.a.d` or `b4d`. Links
   can be hidden on stream, and blocked viewers are ignored everywhere except your
   own chat panel (mods can `!block @name`). Songs can be refused when they're too

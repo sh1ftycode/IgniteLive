@@ -42,6 +42,10 @@ export default function music(ctx) {
           button({ label: 'Back', onClick: run('previous_song') }), button({ label: 'Pause or play', onClick: run('pause_music') }), button({ label: 'Skip', onClick: run('skip_song') }))
           : empty('Nothing playing', 'Request a song below, or set a background playlist.'),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Volume'), vol))),
+      card('Song requests', h('div', { class: 'row between' },
+        h('div', null, h('div', null, 'Let chat request songs'),
+          h('div', { class: 'muted small' }, s.settings.music_requests !== false ? 'On: viewers can add songs from chat.' : 'Off: request commands do nothing. You can still add songs here.')),
+        toggle(s.settings.music_requests !== false, (on) => saveSetting({ music_requests: on }), 'Let chat request songs'))),
       card('Autoplay', h('div', { class: 'stack' },
         h('div', { class: 'row between' }, h('div', null, h('div', null, 'Keep playing when the queue is empty'),
           h('div', { class: 'muted small' }, 'Plays songs like the ones chat asked for, once nothing is requested.')),

@@ -5,19 +5,20 @@ import { mask } from './overlays.js';
 
 export default function integrations(ctx) {
   const el = h('div', { class: 'page' });
-  const local = { page: 'nowplaying', api: null, revealed: null };
+  const local = { page: 'nowplaying', api: null, revealed: null, tiktokBrowser: false };
   const redraw = liveView(el, () => {
     const s = ctx.store.state;
     return [
       h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'API & Integrations'),
         h('p', null, 'Everything Ignite connects to, in one place.'))),
-      h('div', { class: 'grid cols-2' }, obs(s), tiktok(s)),
+      h('div', { class: 'grid cols-2' }, obs(s), tiktok(s, local, redraw)),
       h('div', { class: 'grid cols-2' }, discord(s), presence(s)),
       h('div', { class: 'grid cols-2' }, minecraft(s)),
       h('div', { class: 'page-head' }, h('div', null, h('h2', null, 'Widgets and API'))),
       h('div', { class: 'grid cols-2' }, hostedCard(s, local, redraw), localCard(s, local, redraw)),
     ];
   });
+  window.ignite.tiktokBrowser('status').then((signedIn) => { local.tiktokBrowser = signedIn === true; redraw(); }, () => {});
   // The addresses carry keys, so they are asked for once here rather than kept in the state.
   ask('api_addresses', {}, 'The API addresses could not be loaded.').then((result) => {
     if (result && result.data) { local.api = result.data; redraw(); }
@@ -111,12 +112,29 @@ function obs(s) {
     settingToggle({ settings: s.settings }, 'obs_replay_while_live', 'Keep the replay buffer on while live')));
 }
 
-function tiktok(s) {
+/** TikTok chat read from TikTok's own LIVE page too, signed in as you, in a hidden window. */
+function tiktokBrowserChat(local, redraw) {
+  const signedIn = local.tiktokBrowser;
+  const run = async (action, ok) => {
+    const result = await act(() => window.ignite.tiktokBrowser(action), { ok });
+    if (result !== null) { local.tiktokBrowser = result === true; redraw(); }
+  };
+  return h('div', { class: 'stack' },
+    h('div', { class: 'row wrap' }, dot(signedIn ? 'ok' : ''),
+      h('span', null, signedIn ? 'Chat from the TikTok page: on' : 'Chat from the TikTok page: off'),
+      signedIn
+        ? button({ label: 'Sign out of TikTok', small: true, onClick: () => run('sign-out', 'Signed out of TikTok.') })
+        : button({ label: 'Sign in to TikTok', small: true, onClick: () => run('sign-in', (on) => (on ? 'Signed in. Chat is also read from your LIVE page.' : 'Not signed in.')) })),
+    h('div', { class: 'muted small' }, 'Sign in to also read chat from your LIVE page, as TikTok shows it to you. It catches messages the direct connection misses. The page stays hidden and its video is not downloaded.'));
+}
+
+function tiktok(s, local, redraw) {
   const sl = s.streamlabs;
   return card('TikTok & Streamlabs', h('div', { class: 'stack' },
     h('div', { class: 'row' }, dot(sl ? (sl.can_be_live ? 'ok' : 'warn') : ''),
       h('span', null, sl ? `Streamlabs: ${sl.username}` : 'Streamlabs: not signed in')),
     tiktokAccount(s),
+    tiktokBrowserChat(local, redraw),
     h('div', { class: 'muted' }, 'Ignite asks Streamlabs for a TikTok stream key on your behalf. This is separate from your Ignite account, and Ignite never sees your TikTok password.'),
     sl ? h('div', { class: 'row' }, badge(sl.can_be_live ? 'Can go live' : 'Not confirmed', sl.can_be_live ? 'ok' : 'warn'),
       h('span', { class: 'muted small' }, accessText(sl.status, sl.can_be_live))) : null,
@@ -130,10 +148,9 @@ function tiktok(s) {
 function discord(s) {
   const st = { settings: s.settings };
   return card('Discord', h('div', { class: 'stack' },
-    h('div', { class: 'muted' }, 'Post chat, gifts and new followers to a Discord channel.'),
-    settingToggle(st, 'discord_enabled', 'Send chat to Discord'),
+    h('div', { class: 'muted' }, 'Post to a Discord channel when you press Go Live, with a link to your LIVE.'),
+    settingToggle(st, 'discord_enabled', 'Post when I go live'),
     secretField('discord_webhook', 'Webhook link', s.secrets && s.secrets.discord_webhook, { hint: 'In Discord: channel settings › Integrations › Webhooks. Kept in your system keychain.' }),
-    settingToggle(st, 'discord_comments', 'Comments'), settingToggle(st, 'discord_gifts', 'Gifts'), settingToggle(st, 'discord_follows', 'New followers'),
     button({ label: 'Send a test message', small: true, off: s.secrets && s.secrets.discord_webhook ? '' : 'Add a webhook link first', onClick: () => act(() => window.ignite.call('test_discord')) })));
 }
 

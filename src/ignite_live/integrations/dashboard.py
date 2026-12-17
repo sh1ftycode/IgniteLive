@@ -31,7 +31,6 @@ REMOTE_SETTINGS: dict[str, tuple[int, int] | None] = {
     "mod_hide_links": None, "mod_chat_mode": None, "blocked_words": None,
     "panic_tts": None, "panic_alerts": None, "panic_music": None, "panic_rules": None, "panic_scene": None,
     "panic_chat_command": None,
-    "discord_comments": None, "discord_gifts": None, "discord_follows": None,
 }
 MAX_TEXT = 200
 MAX_LIST = 200

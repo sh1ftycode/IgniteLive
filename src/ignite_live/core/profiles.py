@@ -65,6 +65,7 @@ PROFILE_FIELDS = (
     "overlay_font",
     "overlay_css",
     "volume",
+    "music_requests",
     "request_role",
     "skip_role",
     "user_cooldown_s",

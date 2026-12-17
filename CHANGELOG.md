@@ -5,6 +5,23 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## Unreleased
+
+### New
+
+- **Read TikTok chat from your LIVE page too.** In API & Integrations, sign in to TikTok and Ignite also reads your
+  chat the way TikTok shows it to you, in a hidden page with no video. Messages both get arrive once. The log says
+  how many it caught that the direct connection missed.
+- **TikTok emotes and questions reach chat.** Emote-only messages show as [emote], and LIVE questions as comments.
+- **Song requests can be switched off.** Music → Song requests. Off, the request command does nothing and the
+  overlays stop showing how to request.
+
+### Changed
+
+- **Discord only posts when you press Go Live.** Chat, gifts and follows no longer go to the webhook, and their
+  switches are gone.
+- **The log lists TikTok messages Ignite skipped,** by type, once a minute.
+
 ## 2.0.6
 
 ### Fixed

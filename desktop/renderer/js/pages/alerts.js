@@ -107,7 +107,7 @@ function testCard(ctx, s, draft) {
       button({ label: 'Show this alert on the overlay', onClick: () => act(() => window.ignite.command('alert', { ...draft })) }),
       button({ label: 'Simulate events', onClick: openSimulator }),
       button({ label: 'Preview in browser', icon: 'external', title: 'The Alerts overlay with sample alerts, in your browser', onClick: () => act(() => window.ignite.openExternal({ overlay: 'alerts' })) }),
-      button({ label: 'Notification settings', title: 'Messages, speech and Discord forwarding', onClick: () => ctx.go('preferences') }))));
+      button({ label: 'Notification settings', title: 'Messages and speech', onClick: () => ctx.go('preferences') }))));
 }
 
 function activityTab(s, local, redraw) {

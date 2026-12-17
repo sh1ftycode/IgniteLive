@@ -291,6 +291,8 @@ class MusicSession:
 
     async def request(self, user: ChatUser, text: str) -> None:
         """A request from an action rule (e.g. a gift): no command cooldown, but the queue's rules still apply."""
+        if CommandKind.REQUEST not in self.engine.config.aliases:
+            return  # Song requests are switched off.
         try:
             await self._run(Command(CommandKind.REQUEST, text.strip(), user))
         except (QueueRejected, TrackLookupError) as error:

@@ -249,7 +249,6 @@ function moderation(s) {
       settingToggle(s, 'mod_hide_links', 'Hide links'),
       settingToggle(s, 'mod_filter_tts', 'Text to speech'),
       settingToggle(s, 'mod_filter_overlay', 'Overlays'),
-      settingToggle(s, 'mod_filter_discord', 'Discord'),
       settingToggle(s, 'mod_filter_songs', 'Song requests'),
       settingToggle(s, 'mod_filter_rules', 'Alert rules'))),
     card('Blocked viewers', h('div', { class: 'stack' },
