@@ -57,7 +57,6 @@ class ChatComment:
     user: ChatUser
     text: str
     created_ms: int
-    message_id: str = ""  # TikTok's id for this comment (Euler): the same comment again after a reconnect.
 
 
 @dataclass(frozen=True)

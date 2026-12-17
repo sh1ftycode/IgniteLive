@@ -22,12 +22,10 @@ The hosted server stays in Python: `web/` and `src/ignite_live/server`.
    requires publishing the app's source under the AGPL. Options:
    - Accept the AGPL for the desktop app.
    - Keep TikTok on our own client: port `IgniteLiveAPI` to Node.
-   - Read TikTok through the Euler Stream path the server already uses
-     (`integrations/euler.py`).
 2. **The version.** Settled: 2.6.0 is published and pinned.
 3. **Shared modules.** The hosted server imports these desktop modules:
    `overlay/api.py`, `overlay/server.py`, `overlay/chat.py`, `music/youtube.py`,
-   `integrations/relay.py`, `integrations/euler.py`, `core/palettes.py`,
+   `integrations/relay.py`, `core/palettes.py`,
    `core/seasons.py`, `core/events.py`, `core/backoff.py`,
    `core/flatpak_key.py`, `games/base.py`, `actions/rules.py`. They stay in
    Python, or move into the server's own package before the desktop code goes.

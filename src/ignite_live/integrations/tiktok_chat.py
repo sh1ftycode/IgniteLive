@@ -1,15 +1,12 @@
-"""TikTok LIVE chat, read by the desktop app with tiktok-live-connector (desktop/main/tiktok.js).
+"""TikTok LIVE chat, read by the desktop app from TikTok's own LIVE page (desktop/main/tiktok.js).
 
 The Electron app runs a loopback service and hands its address and secret to this core
 (``IGNITE_TIKTOK_URL``, ``IGNITE_TIKTOK_TOKEN``). Each request reads one creator's chat as
 one JSON message per line, until the LIVE ends or the connection drops. This adapter owns
 reconnection, the statuses, and turning those messages into ``ignite_live.core.events`` types.
 
-Each connection asks the Euler Stream signing service for a signed WebSocket URL, which is
-rate limited: the service says so, and this waits as long as it is told.
-
-Licensing: tiktok-live-connector is AGPL-3.0. Keep TikTok reading in the desktop app, out of
-``ignite_live.server``.
+Licensing: the app decodes TikTok's messages with tiktok-live-connector, which is AGPL-3.0.
+Keep TikTok reading in the desktop app, out of ``ignite_live.server``.
 """
 
 from __future__ import annotations
@@ -19,6 +16,8 @@ import json
 import logging
 import os
 import time
+import urllib.error
+import urllib.request
 from typing import Any, Callable
 
 import aiohttp
@@ -49,12 +48,72 @@ LIVE_CONFIRM_S = 8.0  # A chat that stays connected this long is a LIVE. TikTok 
 READ_TIMEOUT_S = 45.0  # The service sends something every 15 s; silence this long means the stream is stuck.
 SERVICE_URL_ENV = "IGNITE_TIKTOK_URL"
 SERVICE_TOKEN_ENV = "IGNITE_TIKTOK_TOKEN"
+SEND_TIMEOUT_S = 30.0  # The app spaces comments out and waits for TikTok to take each one.
 
 
 def service_from_env() -> tuple[str, str] | None:
     """The desktop app's TikTok service: (address, secret), or None when this core runs without the app."""
     url, token = os.environ.get(SERVICE_URL_ENV, ""), os.environ.get(SERVICE_TOKEN_ENV, "")
     return (url.rstrip("/"), token) if url.startswith("http://127.0.0.1:") and token else None
+
+
+class TikTokPageError(ValueError):
+    """The TikTok page did not do something. The message says why, in words for the streamer (a ValueError: shown as is)."""
+
+
+def _post(path: str, body: dict, service: tuple[str, str] | None) -> dict:
+    """POST to the app's TikTok service. Raises TikTokPageError with the service's reason, or a plain one."""
+    service = service or service_from_env()
+    if not service:
+        raise TikTokPageError("This works from the Ignite app. Open Ignite and try again.")
+    url, token = service
+    request = urllib.request.Request(f"{url}{path}", data=json.dumps(body).encode(), method="POST",
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # Loopback: never through a proxy.
+        with opener.open(request, timeout=SEND_TIMEOUT_S) as response:
+            answer = json.loads(response.read() or b"{}")
+            return answer if isinstance(answer, dict) else {}
+    except urllib.error.HTTPError as error:
+        try:
+            reason = json.loads(error.read() or b"{}").get("error", "")
+        except (ValueError, AttributeError):
+            reason = ""
+        raise TikTokPageError(str(reason or "TikTok's page did not do that.")) from None
+    except (OSError, TimeoutError, ValueError) as error:
+        log.info("TikTok: the app's TikTok service did not answer %s: %s", path, error)
+        raise TikTokPageError("TikTok's page did not answer. Try again.") from None
+
+
+def send_comment(text: str, service: tuple[str, str] | None = None) -> None:
+    """Say ``text`` in the LIVE's chat, as the streamer, from the app's TikTok page. Blocking.
+
+    Raises TikTokPageError when it was not sent.
+    """
+    _post("/tiktok/send", {"text": text}, service)
+
+
+def moderate(user_id: str, action: str, service: tuple[str, str] | None = None) -> str:
+    """Mute a viewer for this LIVE ("mute"), through the menus on the app's TikTok page. ``user_id`` is TikTok's
+    numeric id. Blocking.
+
+    Returns TikTok's own words for what it did. Raises TikTokPageError when it was not done.
+    """
+    return str(_post("/tiktok/moderate", {"user_id": user_id, "action": action}, service).get("message") or "Done.")
+
+
+def signed_in_account(service: tuple[str, str] | None = None) -> dict:
+    """The TikTok account the app's page is signed in as. Blocking.
+
+    {"available", "connected", "username", "moderation"}: the shape of the controller's tiktok_account.
+    "available" is False when this core runs without the app.
+    """
+    if not (service or service_from_env()):
+        return {"available": False, "connected": False, "username": "", "moderation": False}
+    answer = _post("/tiktok/account", {}, service)
+    signed_in = bool(answer.get("signed_in"))
+    username = str(answer.get("username") or "") if signed_in else ""
+    return {"available": True, "connected": signed_in, "username": username, "moderation": signed_in}
 
 
 def _count(value: Any) -> int | None:
@@ -64,14 +123,6 @@ def _count(value: Any) -> int | None:
     except (TypeError, ValueError):
         return None
     return number if number >= 0 else None
-
-
-def rate_limit_delay(retry_after_ms: Any) -> float:
-    """Seconds until the signing service accepts requests again (it says how long, in milliseconds)."""
-    ms = _count(retry_after_ms)
-    if not ms:
-        return OFFLINE_POLL_SECONDS
-    return min(max(ms / 1000, 5.0), 3600.0)
 
 
 def _user(raw: Any) -> ChatUser:
@@ -130,7 +181,6 @@ class TikTokChat:
         unique_id: str,
         on_event: Callable[[ChatEvent], None],
         on_status: Callable[[StatusChange], None],
-        sign_api_key: str | None = None,
         service: tuple[str, str] | None = None,
         sleep: Callable[[float], Any] = asyncio.sleep,
         clock: Callable[[], float] = time.time,
@@ -140,7 +190,6 @@ class TikTokChat:
             raise ValueError("Enter a TikTok username.")
         self._on_event = on_event
         self._on_status = on_status
-        self._sign_api_key = sign_api_key or ""
         self._service = service or service_from_env()
         self._sleep = sleep
         self._clock = clock
@@ -231,7 +280,7 @@ class TikTokChat:
         """One connection, read until it ends. Returns the wait before the next (None: don't try again)."""
         url, token = self._service
         async with session.post(f"{url}/tiktok/chat", headers={"Authorization": f"Bearer {token}"},
-                                json={"user": self.unique_id, "signApiKey": self._sign_api_key}) as response:
+                                json={"user": self.unique_id}) as response:
             if response.status != 200:
                 raise aiohttp.ClientResponseError(response.request_info, (), status=response.status)
             self._response = response
@@ -302,16 +351,8 @@ class TikTokChat:
         if kind == "name":
             self._status(ConnectionState.ERROR, f"TikTok has no user {self.unique_id}. Check the name.")
             return None, attempt
-        if kind == "rate_limit":
-            delay = rate_limit_delay(message.get("retryAfterMs"))
-            self._status(ConnectionState.DEGRADED, f"Chat signing is rate limited. Retrying in {int(delay)}s.")
-            return delay, attempt
         attempt += 1
         delay = backoff_delay(attempt)
-        if kind == "sign":
-            self._status(ConnectionState.DEGRADED,
-                         f"TikTok or the signing service refused the connection. Retrying in {int(delay)}s.")
-        else:
-            log.warning("TikTok chat connection failed: %s", str(message.get("message") or "")[:300])
-            self._status(ConnectionState.DEGRADED, f"Chat connection lost. Retrying in {int(delay)}s.")
+        log.warning("TikTok chat connection failed: %s", str(message.get("message") or "")[:300])
+        self._status(ConnectionState.DEGRADED, f"Chat connection lost. Retrying in {int(delay)}s.")
         return delay, attempt

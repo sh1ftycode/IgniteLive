@@ -35,16 +35,15 @@ export function matchesKeyword(text, keywords) {
   return keywords.some((k) => lower.includes(k));
 }
 
-/** What the right-click menu offers for a viewer: block (or unblock) in Ignite, TikTok moderation when it is set up, copy. */
+/** What the right-click menu offers for a viewer: block (or unblock) in Ignite, TikTok moderation when signed in to TikTok, copy. */
 export function viewerActions(m, s) {
   const key = m.key;
   const blocked = ((s.settings && s.settings.blocked_users) || []).some((entry) => String(entry).toLowerCase() === key.toLowerCase());
   const items = [[blocked ? 'Unblock in Ignite' : 'Block in Ignite',
     () => act(() => window.ignite.call('block_viewer', { entry: key, blocked: !blocked }))]];
   if (m.platform === 'tiktok' && s.tiktok_account && s.tiktok_account.moderation) {
-    for (const [label, action] of [['Make moderator', 'mod'], ['Remove moderator', 'unmod'], ['Mute for 5 minutes', 'mute'], ['Unmute', 'unmute'], ['Kick from LIVE', 'kick']]) {
-      items.push([label, () => act(() => window.ignite.call('tiktok_moderate', { key, action, amount: 300 }))]);
-    }
+    const run = (action) => act(() => window.ignite.call('tiktok_moderate', { key, action }));
+    items.push(['Mute on TikTok for this LIVE', () => run('mute')]);
   }
   items.push(['Copy name', () => act(() => window.ignite.copy(m.name))]);
   return items;
@@ -174,7 +173,7 @@ export function chatComposer() {
       input.disabled = !ready;
       sendButton.disabled = !ready;
       input.placeholder = ready && name ? `Send a message as @${name}…` : ready ? 'Send a message to your TikTok chat…'
-        : 'To chat from here, sign in to TikTok in your Ignite account (Integrations)';
+        : 'To chat from here, sign in to TikTok in Settings › Connections';
     },
   };
 }

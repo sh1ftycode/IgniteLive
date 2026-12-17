@@ -5,6 +5,33 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
+## 2.0.8
+
+### New
+
+- **Show TikTok page.** Settings › Connections has a button that shows the TikTok page Ignite reads. Closing it
+  hides it again, and reading goes on.
+- **Chat and song request replies from your LIVE page.** Ignite types them into the comment box on TikTok's page,
+  signed in as you, one every 3 seconds at most. No Ignite account or TikTok link on the website is needed.
+- **Mute on TikTok from your LIVE page.** Mute a viewer for the rest of the LIVE from the chat or Viewers menu.
+  Ignite uses the menu on their latest comment on TikTok's page and shows what TikTok says it did. It works for
+  viewers who commented since the page opened.
+
+### Changed
+
+- **TikTok is read from your LIVE page only.** Chat, gifts, likes, follows, shares, joins, viewers and the end of
+  the LIVE all come from TikTok's own LIVE page, in a hidden page with no video. It works signed out too. Signed in,
+  it reads the page as TikTok shows it to you.
+- **No signing service.** Ignite no longer asks Euler Stream to sign TikTok connections, so it is never rate
+  limited. The LIVE's title, cover and followers come from TikTok's own pages.
+- **One TikTok sign-in.** The TikTok sign-in in Settings › Connections is the only one. It shows the account's
+  name, and it turns on the chat box on the Chat page.
+
+### Removed
+
+- The Experimental switch on Chat that read TikTok through Ignite's own connection.
+- TikTok kick, unmute, timed mutes, and making or removing moderators.
+
 ## 2.0.7
 
 ### New

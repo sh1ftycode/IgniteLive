@@ -569,18 +569,23 @@ function registerIpc() {
     if (result.canceled || !result.filePaths.length) return null;
     return core().post('/call', { name: 'set_background_file', args: { path: result.filePaths[0] } });
   });
-  // TikTok chat read from TikTok's own page too, signed in as you (main/tiktok-browser.js).
+  // TikTok is read from TikTok's own LIVE page (main/tiktok-browser.js). Signed in, the page reads as you.
+  // The core asks the page which account it is (tiktok_account): it asks again after a sign-in or sign-out.
+  const refreshAccount = () => { try { core().post('/call', { name: 'refresh_tiktok_account', args: {} }).catch(() => {}); } catch { /* Still starting: it asks once started. */ } };
   handle('ignite:tiktok-browser', async (action) => {
     if (action === 'status') return tiktokBrowser.signedIn();
     if (action === 'sign-in') {
       const signedIn = await tiktokBrowser.signIn();
-      if (signedIn) tiktok.readWithBrowser();
+      if (signedIn) tiktokBrowser.reloadReaders();
+      refreshAccount();
       return signedIn;
     }
     if (action === 'sign-out') {
       await tiktokBrowser.signOut();
+      refreshAccount();
       return false;
     }
+    if (action === 'show') return tiktokBrowser.showPage();
     throw new validate.InvalidMessage('bad TikTok browser action');
   });
   handle('ignite:retry-core', () => {

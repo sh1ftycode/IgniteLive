@@ -22,7 +22,6 @@ STREAMLABS_TOKEN = "streamlabs-token"
 OBS_PASSWORD = "obs-password"
 BACKEND_TOKEN = "backend-device-token"
 YOUTUBE_API_KEY = "youtube-api-key"
-SIGN_API_KEY = "euler-sign-api-key"
 STREAM_KEY = "stream-key"
 TIKTOK_SESSION = "tiktok-session-id"  # Only for TikTok's text-to-speech voices.
 DISCORD_WEBHOOK = "discord-webhook-url"

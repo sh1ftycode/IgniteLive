@@ -18,7 +18,7 @@ from importlib import resources
 
 from ignite_live.core import keychain
 
-BUNDLABLE = (keychain.YOUTUBE_API_KEY, keychain.SIGN_API_KEY)
+BUNDLABLE = (keychain.YOUTUBE_API_KEY,)
 FILE = "bundled_keys.json"
 CONFIG_FILE = "bundled_config.json"
 

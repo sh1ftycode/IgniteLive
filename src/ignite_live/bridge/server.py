@@ -66,10 +66,10 @@ HEARTBEAT_S = 20
 PRIVATE_SETTINGS = frozenset({
     "api_key", "overlay_token", "overlay_port", "backend_url", "hosted_base", "hosted_api", "server_username",
     "tuning_backup", "window_state", "chat_popout_geometry", "tab_order", "closed_tabs", "tray_hint_shown",
-    "music_radio_seeds", "banned_reasons", "remote_control", "tiktok_via_server",
+    "music_radio_seeds", "banned_reasons", "remote_control",
 })
 # Experimental: allowed to change, but only through its own switch (see ``set_experimental``).
-EXPERIMENTAL = {"tiktok_via_server": "Read TikTok chat through Ignite's own connection"}
+EXPERIMENTAL: dict[str, str] = {}
 # Secrets the interface may store (never read back: it only learns whether one is saved).
 SECRETS = {"discord_webhook": keychain.DISCORD_WEBHOOK, "obs_password": keychain.OBS_PASSWORD,
            "minecraft_key": keychain.MINECRAFT_KEY}
@@ -512,7 +512,7 @@ class Bridge:
             "reset_all_points": (c.reset_all_points, ()),
             "set_viewer_points": (c.set_viewer_points, ("key", "amount")),
             "block_viewer": (c.block_viewer, ("entry", "blocked")),
-            "tiktok_moderate": (c.tiktok_moderate, ("key", "action", "amount")),
+            "tiktok_moderate": (c.tiktok_moderate, ("key", "action")),
             "refresh_tiktok_account": (c.refresh_tiktok_account, ()),
             # Text to speech and other tests.
             "apply_tts": (c.apply_tts, ()),

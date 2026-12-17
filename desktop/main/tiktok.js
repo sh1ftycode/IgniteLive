@@ -1,23 +1,21 @@
 'use strict';
-// TikTok LIVE chat, read with tiktok-live-connector, for Ignite's core (src/ignite_live/integrations/tiktok_chat.py).
-// The core asks for one creator's chat with a POST on this loopback service and reads the answer as it streams:
-// one JSON message per line. Each request is one connection attempt; the core decides when to try again.
-// Closing the request disconnects from TikTok.
+// TikTok LIVE events for Ignite's core (src/ignite_live/integrations/tiktok_chat.py), read from TikTok's own LIVE
+// page in a hidden window (tiktok-browser.js). The core asks for one creator's LIVE with a POST on this loopback
+// service and reads the answer as it streams: one JSON message per line. Each request is one connection attempt;
+// the core decides when to try again. Closing the request closes the page. POST /tiktok/send says a comment in the
+// LIVE's chat, as you, from that page. POST /tiktok/account says which TikTok account the page is signed in as.
+// POST /tiktok/moderate mutes a viewer for the LIVE, through the page's menus.
 
 const http = require('node:http');
 const crypto = require('node:crypto');
 
 const PING_MS = 15_000; // Something on the line at least this often, so the core can tell a stuck stream.
-const ROOM_INFO_MS = 300_000; // Followers and likes from the room's details, this often.
-const ROOM_INFO_TIMEOUT_MS = 5000;
+const ROOM_INFO_MS = 300_000; // Followers from the LIVE page, this often.
 const MAX_BODY = 4096;
-const ROOM_ENDED = 4; // TikTok's room status for a LIVE that has ended.
 const SKIPPED_LOG_MS = 60_000; // How often the TikTok messages Ignite didn't use are logged.
 const EMOTE_TEXT = '[emote]'; // An emote-only message has no text of its own.
-const MERGE_KEPT = 5000; // Chat message ids remembered, so a message both readers get is sent once.
-const MISSED_AFTER_MS = 30_000; // A browser-only message this old was missed by the direct connection.
-const CHAT_EVENTS = new Set(['chat', 'emote', 'questionNew']); // What the browser reader also reads.
-const EARLIER_MS = 5000; // The page first shows recent chat: from longer than this before the connection, it is not sent.
+const SEEN_KEPT = 5000; // Message ids remembered, so a message a reloaded page shows again is sent once.
+const EARLIER_MS = 5000; // The page first shows recent messages: from longer than this before the request, none is sent.
 
 function imageUrl(image) {
   const list = image && image.urlList;
@@ -93,40 +91,7 @@ function toMessage(type, data) {
   }
 }
 
-/** The stream's title, cover picture and counts from TikTok's room details (undocumented: every field is optional). */
-function roomDetails(info) {
-  const data = (info && typeof info === 'object' && info.data && typeof info.data === 'object') ? info.data : {};
-  const owner = data.owner && typeof data.owner === 'object' ? data.owner : {};
-  const follow = owner.follow_info && typeof owner.follow_info === 'object' ? owner.follow_info : {};
-  const stats = data.stats && typeof data.stats === 'object' ? data.stats : {};
-  const cover = data.cover && Array.isArray(data.cover.url_list) ? String(data.cover.url_list[0] || '') : '';
-  return {
-    title: typeof data.title === 'string' ? data.title.slice(0, 200) : '',
-    cover: /^https:\/\//.test(cover) ? cover : '',
-    followers: count(follow.follower_count),
-    likes: count(stats.like_count ?? data.like_count),
-  };
-}
-
-/** Why a connection attempt failed, in the words the core acts on. */
-function failure(error, lib) {
-  const message = String((error && error.message) || error || 'unknown error').slice(0, 300);
-  const is = (name) => lib && typeof lib[name] === 'function' && error instanceof lib[name];
-  if (is('UserOfflineError')) return { t: 'error', kind: 'offline', message };
-  if (is('InvalidUniqueIdError')) return { t: 'error', kind: 'name', message };
-  if (is('SignatureRateLimitError')) return { t: 'error', kind: 'rate_limit', retryAfterMs: count(error.retryAfter) || 0, message };
-  if (is('SignAPIError')) return { t: 'error', kind: 'sign', message };
-  return { t: 'error', kind: 'other', message };
-}
-
-function withTimeout(promise, ms) {
-  let timer;
-  return Promise.race([promise, new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error('timed out')), ms); })])
-    .finally(() => clearTimeout(timer));
-}
-
-const EVENTS = ['chat', 'emote', 'questionNew', 'gift', 'follow', 'share', 'like', 'member', 'roomUser'];
-// TikTok's message types behind EVENTS, plus the end of the LIVE. Any other type is counted as skipped.
+// TikTok's message types the page reader reads (tiktok-browser.js). Any other type is counted as skipped.
 const USED_TYPES = new Set(['WebcastChatMessage', 'WebcastEmoteChatMessage', 'WebcastQuestionNewMessage', 'WebcastGiftMessage',
   'WebcastSocialMessage', 'WebcastLikeMessage', 'WebcastMemberMessage', 'WebcastRoomUserSeqMessage', 'WebcastControlMessage']);
 
@@ -162,52 +127,35 @@ function bump(map, key) {
   map.set(key, (map.get(key) || 0) + 1);
 }
 
-/** Chat from two readers, sent once each: TikTok's message id says when both had it. */
-class ChatMerge {
-  constructor(kept = MERGE_KEPT) {
+/** TikTok message ids already sent: a reloaded page shows recent messages again. */
+class SeenIds {
+  constructor(kept = SEEN_KEPT) {
     this.kept = kept;
-    this.seen = new Map(); // id -> { at, browserOnly, counted }
+    this.ids = new Set();
   }
 
-  /** True the first time a message id comes, from either reader. */
-  first(id, fromBrowser, now = Date.now()) {
-    const entry = this.seen.get(id);
-    if (entry) {
-      if (!fromBrowser) entry.browserOnly = false;
-      return false;
-    }
-    this.seen.set(id, { at: now, browserOnly: fromBrowser, counted: false });
-    if (this.seen.size > this.kept) this.seen.delete(this.seen.keys().next().value);
+  /** True the first time an id comes. */
+  first(id) {
+    if (this.ids.has(id)) return false;
+    this.ids.add(id);
+    if (this.ids.size > this.kept) this.ids.delete(this.ids.values().next().value);
     return true;
-  }
-
-  /** How many messages only the browser had, counted once each, once the direct connection has had time to send them. */
-  takeMissed(now = Date.now()) {
-    let missed = 0;
-    for (const entry of this.seen.values()) {
-      if (entry.browserOnly && !entry.counted && now - entry.at >= MISSED_AFTER_MS) {
-        entry.counted = true;
-        missed += 1;
-      }
-    }
-    return missed;
   }
 }
 
 class TikTokService {
   /**
-   * `load` returns the tiktok-live-connector module (a stand-in in tests). It is loaded on the first connection.
-   * `browser` (tiktok-browser.js) also reads the chat from TikTok's page, when you are signed in there.
+   * `browser` (tiktok-browser.js) reads the LIVE page. `load` returns tiktok-live-connector (a stand-in in tests),
+   * used only to decode the page's WebSocket frames. It is loaded on the first request.
    */
   constructor({ load = () => import('tiktok-live-connector'), log = () => {}, browser = null } = {}) {
     this.load = load;
     this.log = log;
     this.browser = browser;
-    this.browserStarts = new Set(); // For each open chat: starts its browser reader, if it isn't reading.
     this.token = crypto.randomBytes(32).toString('base64url');
     this.server = null;
     this.port = 0;
-    this.open = new Set(); // Live connections, closed with the service.
+    this.open = new Set(); // Live requests, closed with the service.
   }
 
   listen() {
@@ -226,11 +174,6 @@ class TikTokService {
     return this.port ? { IGNITE_TIKTOK_URL: `http://127.0.0.1:${this.port}`, IGNITE_TIKTOK_TOKEN: this.token } : {};
   }
 
-  /** You just signed in to TikTok here: the open chats start reading the page too. */
-  readWithBrowser() {
-    for (const start of this.browserStarts) start();
-  }
-
   close() {
     for (const stop of this.open) stop();
     if (this.server) this.server.close();
@@ -246,7 +189,7 @@ class TikTokService {
   }
 
   async handle(req, res) {
-    if (req.method !== 'POST' || req.url !== '/tiktok/chat') { res.writeHead(404).end(); return; }
+    if (req.method !== 'POST' || !['/tiktok/chat', '/tiktok/send', '/tiktok/account', '/tiktok/moderate'].includes(req.url)) { res.writeHead(404).end(); return; }
     if (!this.allowed(req)) { res.writeHead(403).end(); return; }
     let body;
     try {
@@ -255,17 +198,69 @@ class TikTokService {
       res.writeHead(400).end();
       return;
     }
-    const name = typeof body.user === 'string' ? body.user.trim().replace(/^@/, '') : '';
+    if (req.url === '/tiktok/send') { await this.sendChat(body, res); return; }
+    if (req.url === '/tiktok/account') { await this.account(res); return; }
+    if (req.url === '/tiktok/moderate') { await this.moderate(body, res); return; }
+    const name = body && typeof body.user === 'string' ? body.user.trim().replace(/^@/, '') : '';
     if (!name) { res.writeHead(400).end(); return; }
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
     res.flushHeaders();
-    await this.stream(name, typeof body.signApiKey === 'string' ? body.signApiKey : '', res);
+    await this.stream(name, res);
   }
 
-  async stream(name, signApiKey, res) {
+  /** Says body.text in the LIVE's chat. Answers { ok: true }, or 409 with { error } saying why it was not sent. */
+  async sendChat(body, res) {
+    const text = body && typeof body.text === 'string' ? body.text : '';
+    if (!text.trim()) { res.writeHead(400).end(); return; }
+    const answer = (status, data) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
+    if (!this.browser) { answer(409, { error: 'There is no TikTok page to send from.' }); return; }
+    try {
+      await this.browser.sendChat(text);
+      answer(200, { ok: true });
+    } catch (error) {
+      this.log(`TikTok comment not sent: ${error.message}`);
+      answer(409, { error: String(error.message).slice(0, 300) });
+    }
+  }
+
+  /** body: { user_id, action: 'mute' }. Answers { ok, message } (TikTok's words), or 409 { error }. */
+  async moderate(body, res) {
+    const userId = body && typeof body.user_id === 'string' ? body.user_id : '';
+    const action = body && typeof body.action === 'string' ? body.action : '';
+    if (!userId || !action) { res.writeHead(400).end(); return; }
+    const answer = (status, data) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
+    if (!this.browser) { answer(409, { error: 'There is no TikTok page to do that from.' }); return; }
+    try {
+      const message = await this.browser.moderate(userId, action);
+      this.log(`TikTok ${action}: ${message}`);
+      answer(200, { ok: true, message });
+    } catch (error) {
+      this.log(`TikTok ${action} not done: ${error.message}`);
+      answer(409, { error: String(error.message).slice(0, 300) });
+    }
+  }
+
+  /** { signed_in, username }: the TikTok account the page reads as. 502 when TikTok could not be asked. */
+  async account(res) {
+    const answer = (status, data) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
+    if (!this.browser) { answer(200, { signed_in: false, username: '' }); return; }
+    try {
+      const { signedIn, username } = await this.browser.account();
+      answer(200, { signed_in: signedIn, username });
+    } catch (error) {
+      this.log(`TikTok account not read: ${error.message}`);
+      answer(502, { error: 'TikTok could not be asked.' });
+    }
+  }
+
+  async stream(name, res) {
     let done = false;
-    let connection = null;
+    let reader = null;
+    let connected = false;
+    const startedAt = Date.now();
     const timers = [];
+    const skipped = new SkippedMessages();
+    const seen = new SeenIds();
     const send = (message) => {
       if (done) return;
       try {
@@ -274,102 +269,71 @@ class TikTokService {
         this.log(`TikTok service could not send ${message.t}: ${error.message}`);
       }
     };
-    const skipped = new SkippedMessages();
-    const merge = new ChatMerge();
-    let reader = null; // The browser reader, while there is one.
-    let startBrowser = () => {};
-    let connectedAt = 0;
-    const logSkipped = (now = Date.now()) => {
+    const logSkipped = () => {
       const line = skipped.take();
       if (line) this.log(line);
-      const missed = merge.takeMissed(now);
-      if (missed) this.log(`TikTok browser chat found ${missed} message${missed === 1 ? '' : 's'} the direct connection missed.`);
-    };
-    /** One event from either reader. Chat both readers had goes out once. */
-    const deliver = (type, data, fromBrowser) => {
-      const common = (data && data.common) || {};
-      if (fromBrowser && millis(common.createTime) < connectedAt - EARLIER_MS) return; // The direct connection skips these too.
-      const id = CHAT_EVENTS.has(type) && common.msgId ? String(common.msgId) : '';
-      if (id && !merge.first(id, fromBrowser)) return;
-      const message = toMessage(type, data);
-      if (message) send(message);
     };
     const stop = () => {
       if (done) return;
       done = true;
       for (const timer of timers) clearInterval(timer);
-      this.browserStarts.delete(startBrowser);
       if (reader) reader.stop();
-      logSkipped(Infinity); // Whatever only the browser had by now, the direct connection won't send.
+      logSkipped();
       this.open.delete(stop);
-      if (connection) connection.disconnect().catch(() => {});
       res.end();
     };
     const finish = (message) => { send(message); stop(); };
     this.open.add(stop);
-    res.on('close', stop); // The core hung up: disconnect from TikTok.
+    res.on('close', stop); // The core hung up: close the page.
     timers.push(setInterval(() => send({ t: 'ping' }), PING_MS));
+    if (!this.browser) { finish({ t: 'error', kind: 'other', message: 'no TikTok page reader' }); return; }
 
     let lib;
+    let room;
     try {
       lib = await this.load();
+      if (done) return;
+      room = await this.browser.room(name);
     } catch (error) {
-      finish({ t: 'error', kind: 'other', message: `tiktok-live-connector could not load: ${error.message}` });
+      finish({ t: 'error', kind: 'other', message: String((error && error.message) || error).slice(0, 300) });
       return;
     }
     if (done) return;
-    connection = new lib.TikTokLiveConnection(name, {
-      processInitialData: false, // Earlier messages would run old commands again.
-      fetchRoomInfoOnConnect: false, // Read below instead, where a failure doesn't stop chat.
-      enableExtendedGiftInfo: true,
-      ...(signApiKey ? { signApiKey } : {}),
+    if (room.state === 'none') { finish({ t: 'error', kind: 'name', message: 'no such user' }); return; }
+    if (room.state === 'offline') { finish({ t: 'error', kind: 'offline', message: 'not live' }); return; }
+
+    /** One event from the page. */
+    const deliver = (type, data) => {
+      if (type === 'streamEnd') { finish({ t: 'end', reason: 'ended' }); return; }
+      const common = (data && data.common) || {};
+      const at = millis(common.createTime);
+      if (at && at < startedAt - EARLIER_MS) return; // Old commands must not run again.
+      if (common.msgId && !seen.first(`${type}:${common.msgId}`)) return;
+      const message = toMessage(type, data);
+      if (message) send(message);
+    };
+    const started = await this.browser.read(name, lib.deserializeWebSocketMessage, {
+      onFrame: ({ events, messages }) => {
+        if (done) return;
+        skipped.add({ messages });
+        if (!connected) { // The page's WebSocket is open: the LIVE is being read.
+          connected = true;
+          send({ t: 'connected', room: { title: room.title, cover: room.cover, followers: room.followers, likes: null } });
+        }
+        for (const [type, data] of events) if (!done) deliver(type, data);
+      },
+      onEnd: () => finish({ t: 'end', reason: 'dropped' }),
+    }).catch((error) => {
+      this.log(`TikTok page did not start: ${error.message}`);
+      return null;
     });
-    for (const type of EVENTS) connection.on(type, (data) => deliver(type, data, false));
-    connection.on('error', (error) => this.log(`TikTok chat: ${(error && error.info) || ''} ${(error && error.exception && error.exception.message) || ''}`));
-    // Every batch from the WebSocket, before the library drops the types it can't read.
-    connection.on('websocketConnected', (ws) => {
-      if (ws && typeof ws.on === 'function') ws.on('protoMessageFetchResult', (result) => skipped.add(result));
-    });
+    if (done) { if (started) started.stop(); return; }
+    if (!started) { finish({ t: 'error', kind: 'other', message: 'TikTok\'s LIVE page did not open' }); return; }
+    reader = started;
     timers.push(setInterval(logSkipped, SKIPPED_LOG_MS));
-    let room = roomDetails(null);
-    try {
-      const roomId = await connection.fetchRoomId();
-      if (done) return;
-      // The room's details first: an ended LIVE is known without a signed connection (those are rate limited).
-      // They are optional: TikTok refuses them for some rooms, and that must not stop chat.
-      const info = await withTimeout(connection.fetchRoomInfo(roomId), ROOM_INFO_TIMEOUT_MS).catch(() => null);
-      if (info && info.data && info.data.status === ROOM_ENDED) { finish({ t: 'error', kind: 'offline', message: 'not live' }); return; }
-      room = roomDetails(info);
-      if (done) return;
-      await connection.connect(roomId);
-    } catch (error) {
-      finish(failure(error, lib));
-      return;
-    }
-    if (done) return;
-    // Only now: while connecting, a failure also disconnects, and the failure says more than "dropped".
-    connection.on('streamEnd', () => finish({ t: 'end', reason: 'ended' }));
-    connection.on('disconnected', () => finish({ t: 'end', reason: 'dropped' }));
-    if (!connection.isConnected) { finish({ t: 'end', reason: 'dropped' }); return; }
-    const details = () => withTimeout(connection.fetchRoomInfo(), ROOM_INFO_TIMEOUT_MS).then(roomDetails, () => roomDetails(null));
-    send({ t: 'connected', room });
-    connectedAt = Date.now();
-    if (this.browser) {
-      let starting = false;
-      startBrowser = () => {
-        if (done || starting || (reader && !reader.stopped)) return;
-        starting = true;
-        this.browser.read(name, lib.deserializeWebSocketMessage, (type, data) => deliver(type, data, true)).then((started) => {
-          if (done && started) started.stop();
-          else reader = started;
-        }, (error) => this.log(`TikTok browser chat did not start: ${error.message}`)).finally(() => { starting = false; });
-      };
-      this.browserStarts.add(startBrowser);
-      startBrowser();
-    }
     timers.push(setInterval(async () => {
-      const room = await details();
-      if (room.followers !== null || room.likes !== null) send({ t: 'stats', followers: room.followers, likes: room.likes });
+      const now = await this.browser.room(name).catch(() => null);
+      if (now && now.followers != null) send({ t: 'stats', followers: now.followers, likes: null });
     }, ROOM_INFO_MS));
   }
 }
@@ -388,4 +352,4 @@ function readBody(req) {
   });
 }
 
-module.exports = { TikTokService, toMessage, roomDetails, failure, SkippedMessages, ChatMerge };
+module.exports = { TikTokService, toMessage, SkippedMessages, SeenIds };

@@ -23,9 +23,9 @@ function launchCommand({ packaged, resourcesPath, repoRoot, env = process.env, p
   }
   const candidates = [
     env.IGNITE_PYTHON,
-    path.join(repoRoot, '.venv-win', 'Scripts', 'python.exe'),
-    path.join(repoRoot, '.venv', 'Scripts', 'python.exe'),
-    path.join(repoRoot, '.venv', 'bin', 'python'),
+    ...(platform === 'win32' // A Windows venv in the same checkout must not run elsewhere (through Wine, say).
+      ? [path.join(repoRoot, '.venv-win', 'Scripts', 'python.exe'), path.join(repoRoot, '.venv', 'Scripts', 'python.exe')]
+      : [path.join(repoRoot, '.venv', 'bin', 'python')]),
   ].filter(Boolean);
   const python = candidates.find((p) => fs.existsSync(p)) || (platform === 'win32' ? 'python' : 'python3');
   return {
@@ -65,7 +65,7 @@ class Backend extends EventEmitter {
   }
 
   start() {
-    const { command, args, cwd, extraEnv } = launchCommand(this.options);
+    const { command, args, cwd, extraEnv } = launchCommand({ ...this.options, env: process.env }); // options.env is the services' env.
     const serviceEnv = this.options.env ? this.options.env() : {}; // Services in this app the core uses (TikTok chat).
     this.emit('state', { state: this.restarts ? 'restarting' : 'starting' });
     let child;

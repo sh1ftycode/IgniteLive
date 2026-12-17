@@ -161,22 +161,17 @@ function avatar(p) {
     : h('div', { class: 'avatar' }, initials(p.name));
 }
 
-/** Blocking works everywhere. TikTok's own moderation (moderator, mute, kick) only when your account allows it. */
+/** Blocking in Ignite works everywhere. TikTok's own mute, for this LIVE, when signed in to TikTok. */
 function moderationButtons(s, viewer) {
   const blocked = (s.settings.blocked_users || []).includes(viewer.key);
   const canTikTok = viewer.platform === 'tiktok' && s.tiktok_account && s.tiktok_account.moderation;
   const tiktok = (anchor) => {
-    const run = (action, amount) => act(() => window.ignite.call('tiktok_moderate', { key: viewer.key, action, amount }), { ok: 'Done.' });
-    const kick = async () => { if (await confirm(`Kick ${viewer.name} out of your TikTok LIVE?`, "They can't come back in until you let them (TikTok → Let back in).", 'Kick')) run('kick', 0); };
-    openMenuUnder(anchor, `${viewer.name} on TikTok`, [
-      ['Make moderator', () => run('mod', 0)], ['Remove moderator', () => run('unmod', 0)], null,
-      ['Mute for 30 seconds', () => run('mute', 30)], ['Mute for 5 minutes', () => run('mute', 300)],
-      ['Mute for this LIVE', () => run('mute', -1)], ['Unmute', () => run('unmute', 0)], null,
-      ['Kick from LIVE…', kick], ['Let back in', () => run('unkick', 0)],
-    ]);
+    // TikTok's own words for what it did come back as a notice.
+    const run = (action) => act(() => window.ignite.call('tiktok_moderate', { key: viewer.key, action }));
+    openMenuUnder(anchor, `${viewer.name} on TikTok`, [['Mute for this LIVE', () => run('mute')]]);
   };
   return h('div', { class: 'row', style: { gap: '4px' } },
-    canTikTok ? button({ label: 'TikTok', small: true, variant: 'ghost', title: 'Make them a moderator, mute them, or kick them out of your LIVE',
+    canTikTok ? button({ label: 'TikTok', small: true, variant: 'ghost', title: 'Mute them on TikTok for this LIVE',
       onClick: (e) => tiktok(e.currentTarget || e) }) : null,
     button({ label: blocked ? 'Unblock' : 'Block', small: true, variant: blocked ? '' : 'ghost',
       title: 'Ignite ignores their messages: no text to speech, commands, requests or points',

@@ -64,7 +64,6 @@ Electron main  ──spawn──▶  ignite-host (Python, no window)  ◀── 
   system browser, with text that it does not grant access and is not a sign-in. Tested in `desktop/test/main.test.mjs`.
 - **Discord Rich Presence application.** Already a setting plus a server-provided default (`live/presence.py`
   `app_for`): the interface shows only an "Advanced" override, never the IDs.
-- **Experimental TikTok server mode** (`tiktok_via_server`): Chat → Experimental, off by default, labelled, explained.
 
 ## What was reused
 

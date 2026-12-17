@@ -86,13 +86,6 @@ function localCard(s, local, redraw) {
     h('div', { class: 'field' }, h('label', null, 'Example command'), h('div', { class: 'row' }, copyButton(() => api.command || '', 'Copy command')))));
 }
 
-function tiktokAccount(s) {
-  const ta = s.tiktok_account || {};
-  return h('div', { class: 'row wrap' }, dot(ta.connected ? 'ok' : ''),
-    h('span', null, ta.connected ? `TikTok account: @${ta.username}` : 'TikTok account: not signed in'),
-    button({ label: 'My account', small: true, onClick: () => act(() => window.ignite.call('account_open_page')) }));
-}
-
 /** A secret (password, key, link) goes to the system keychain and is never shown again, only whether one is saved. */
 export function secretField(name, label, saved, { hint, type = 'password' } = {}) {
   const input = h('input', { class: 'input', type, autocomplete: 'off', spellcheck: 'false', placeholder: saved ? 'Saved. Type to replace it.' : 'Not set', 'aria-label': label });
@@ -115,20 +108,22 @@ function obs(s) {
     settingToggle({ settings: s.settings }, 'obs_replay_while_live', 'Keep the replay buffer on while live')));
 }
 
-/** TikTok chat read from TikTok's own LIVE page too, signed in as you, in a hidden window. */
-function tiktokBrowserChat(local, redraw) {
+/** TikTok is read from TikTok's own LIVE page in a hidden window. Signed in, the page reads, chats and moderates as you. */
+function tiktokBrowserChat(s, local, redraw) {
   const signedIn = local.tiktokBrowser;
+  const name = signedIn && s.tiktok_account && s.tiktok_account.connected ? s.tiktok_account.username : '';
   const run = async (action, ok) => {
     const result = await act(() => window.ignite.tiktokBrowser(action), { ok });
     if (result !== null) { local.tiktokBrowser = result === true; redraw(); }
   };
   return h('div', { class: 'stack' },
     h('div', { class: 'row wrap' }, dot(signedIn ? 'ok' : ''),
-      h('span', null, signedIn ? 'Chat from the TikTok page: on' : 'Chat from the TikTok page: off'),
+      h('span', null, name ? `Signed in to TikTok as @${name}` : signedIn ? 'Signed in to TikTok' : 'Not signed in to TikTok'),
       signedIn
         ? button({ label: 'Sign out of TikTok', small: true, onClick: () => run('sign-out', 'Signed out of TikTok.') })
-        : button({ label: 'Sign in to TikTok', small: true, onClick: () => run('sign-in', (on) => (on ? 'Signed in. Chat is also read from your LIVE page.' : 'Not signed in.')) })),
-    h('div', { class: 'muted small' }, 'Sign in to also read chat from your LIVE page, as TikTok shows it to you. It catches messages the direct connection misses. The page stays hidden and its video is not downloaded.'));
+        : button({ label: 'Sign in to TikTok', small: true, onClick: () => run('sign-in', (on) => (on ? 'Signed in to TikTok.' : 'Not signed in.')) }),
+      button({ label: 'Show TikTok page', small: true, onClick: () => act(() => window.ignite.tiktokBrowser('show'), { ok: (shown) => (shown ? 'Closing the page hides it again. Ignite keeps reading.' : 'Ignite is not reading TikTok right now. Connect TikTok chat first.') }) })),
+    h('div', { class: 'muted small' }, 'Ignite reads your LIVE from TikTok\'s own LIVE page, signed in or not. Signed in, it reads the page as TikTok shows it to you, and you can chat from Ignite. The page stays hidden and its video is not downloaded.'));
 }
 
 function tiktok(s, local, redraw) {
@@ -136,8 +131,7 @@ function tiktok(s, local, redraw) {
   return card('TikTok & Streamlabs', h('div', { class: 'stack' },
     h('div', { class: 'row' }, dot(sl ? (sl.can_be_live ? 'ok' : 'warn') : ''),
       h('span', null, sl ? `Streamlabs: ${sl.username}` : 'Streamlabs: not signed in')),
-    tiktokAccount(s),
-    tiktokBrowserChat(local, redraw),
+    tiktokBrowserChat(s, local, redraw),
     h('div', { class: 'muted' }, 'Ignite asks Streamlabs for a TikTok stream key on your behalf. This is separate from your Ignite account, and Ignite never sees your TikTok password.'),
     sl ? h('div', { class: 'row' }, badge(sl.can_be_live ? 'Can go live' : 'Not confirmed', sl.can_be_live ? 'ok' : 'warn'),
       h('span', { class: 'muted small' }, accessText(sl.status, sl.can_be_live))) : null,

@@ -537,7 +537,7 @@ class Controller:
             self.load_playlist(self.settings.music_playlist_url, self.settings.music_playlist_shuffle, quiet=True)
         # Connecting a YouTube Music account (a pasted cookie) was removed after 1.8.0: forget a saved one.
         self.runtime.blocking(keychain.forget_long, keychain.YTMUSIC_COOKIE)
-        self.refresh_tiktok_account()  # Whether TikTok moderation is available (the Viewers tab's TikTok button).
+        self.refresh_tiktok_account()  # The TikTok account the app's page is signed in as (chat box, moderation).
         self.apply_tts()
 
     def shutdown(self) -> None:
@@ -709,20 +709,9 @@ class Controller:
 
     def _make_chat(self, platform: str, name: str, on_status):
         if platform == "tiktok":
-            def own_connection():
-                from ignite_live.integrations.tiktok_chat import TikTokChat
+            from ignite_live.integrations.tiktok_chat import TikTokChat
 
-                return TikTokChat(name, self._on_chat_event, on_status, keychain.load(keychain.SIGN_API_KEY))
-
-            token = keychain.load(keychain.BACKEND_TOKEN) or ""
-            if self.settings.tiktok_via_server and self.settings.backend_url and token:
-                # Signed in: the server reads TikTok through Euler Stream with its own key. If it can't (an older
-                # server, no key, or it's full), this PC reads TikTok itself, as before.
-                from ignite_live.integrations.euler import EulerChat
-
-                return EulerChat(name, self._on_chat_event, on_status, server=(self.settings.backend_url, token),
-                                 fallback=own_connection)
-            return own_connection()
+            return TikTokChat(name, self._on_chat_event, on_status)
         if platform == "twitch":
             from ignite_live.integrations.twitch_chat import TwitchChat
 
@@ -1995,19 +1984,17 @@ class Controller:
             texts = {**texts, "overlay.queue_empty": "", "overlay.request_hint": ""}
         await self.overlay.set_texts(texts, command_config(self.settings).request_usage)
 
-    # TikTok, as the streamer (the server's website signs their account in through Euler Stream).
+    # TikTok, as the streamer: through the TikTok page the app reads, signed in there (Settings › Connections).
 
     def refresh_tiktok_account(self) -> None:
-        """Ask the server whether TikTok is signed in on its website (tiktok_account_changed). main thread."""
-        token = keychain.load(keychain.BACKEND_TOKEN)
-        if not (self.settings.backend_url and token):
-            self.tiktok_account_changed.emit({"available": False, "connected": False, "server": False})
-            return
+        """Ask the app's TikTok page which account it is signed in as (tiktok_account_changed). main thread."""
+        from ignite_live.integrations.tiktok_chat import signed_in_account
 
         def failed(error: BaseException) -> None:
-            self.tiktok_account_changed.emit({"available": False, "connected": False, "error": friendly(error)})
+            self.tiktok_account_changed.emit({"available": True, "connected": False, "username": "",
+                                              "moderation": False, "error": friendly(error)})
 
-        self.runtime.blocking(BackendClient(self.settings.backend_url, token).tiktok_status,
+        self.runtime.blocking(signed_in_account,
                               on_success=lambda status: self.runtime.to_ui(self.tiktok_account_changed.emit, status),
                               on_error=lambda error: self.runtime.to_ui(failed, error))
 
@@ -2015,38 +2002,26 @@ class Controller:
         """A viewer's numeric TikTok id ("tiktok:name"), if they've done anything in chat since Ignite started."""
         return self._tiktok_ids.get(key.lower(), "")
 
-    def tiktok_moderate(self, key: str, action: str, duration: int = 300) -> None:
-        """Make a TikTok viewer a moderator (or not), mute or unmute them, or kick them out. main thread."""
-        user_id, token = self.tiktok_user_id(key), keychain.load(keychain.BACKEND_TOKEN)
+    def tiktok_moderate(self, key: str, action: str) -> None:
+        """Mute a TikTok viewer for this LIVE ("mute"), through the app's TikTok page. main thread."""
+        from ignite_live.integrations.tiktok_chat import moderate
+
+        user_id = self.tiktok_user_id(key)
         if not user_id:
             self.notice.emit("error", "Ignite only knows TikTok viewers who've chatted, liked, gifted or joined "
                                       "since it started. Try again once they do.")
             return
-        if not (self.settings.backend_url and token):
-            self.notice.emit("error", "Sign in to your Ignite account first (File → Preferences → Server), then sign "
-                                      "in to TikTok on its website.")
-            return
-        name = key.split(":", 1)[-1]
-        done = {"mod": f"@{name} is now a moderator.", "unmod": f"@{name} is no longer a moderator.",
-                "mute": f"@{name} is muted.", "unmute": f"@{name} can chat again.",
-                "kick": f"@{name} was kicked from your LIVE.", "unkick": f"@{name} can join your LIVE again."}
-        client = BackendClient(self.settings.backend_url, token)
-        self._run("tiktok", client.tiktok_action, action, user_id, "", duration,
-                  on_success=lambda _result: self.notice.emit("info", done.get(action, "Done.")))
+        self._run("tiktok", moderate, user_id, action, on_success=lambda said: self.notice.emit("info", said))
 
     def send_tiktok_chat(self, text: str) -> bool:
-        """Say ``text`` in your TikTok LIVE's chat, as you (TikTok signed in in your Ignite account).
-        main thread. False, with a notice, when that isn't set up."""
+        """Say ``text`` in your TikTok LIVE's chat, as you, from the app's TikTok page (signed in there).
+        main thread. A notice says when it was not sent."""
+        from ignite_live.integrations.tiktok_chat import send_comment
+
         text = " ".join(text.split())[:150]
-        token = keychain.load(keychain.BACKEND_TOKEN)
         if not text:
             return False
-        if not (self.settings.backend_url and token) or not self.tiktok_account.get("connected"):
-            self.notice.emit("error", "To chat from Ignite, sign in to your Ignite account (Settings → "
-                                      "Integrations), then sign in to TikTok on its website.")
-            return False
-        client = BackendClient(self.settings.backend_url, token)
-        self._run("tiktok", client.tiktok_action, "chat", "", text)
+        self._run("tiktok", send_comment, text)
         return True
 
     def _tiktok_reply(self, user: ChatUser, text: str) -> None:
@@ -2060,21 +2035,17 @@ class Controller:
 
     async def _send_tiktok_replies(self) -> None:
         try:
+            from ignite_live.integrations.tiktok_chat import TikTokPageError, send_comment
+
             while self._tiktok_replies:
-                text = self._tiktok_replies.popleft()
-                token = keychain.load(keychain.BACKEND_TOKEN)
-                if not (self.settings.backend_url and token):
-                    self._tiktok_replies.clear()
-                    return
+                text = " ".join(self._tiktok_replies.popleft().split())[:150]
                 try:
-                    await asyncio.to_thread(BackendClient(self.settings.backend_url, token).tiktok_action, "chat",
-                                            text=text)
-                except BackendError as error:
+                    await asyncio.to_thread(send_comment, text)
+                except TikTokPageError as error:
                     log.info("TikTok: couldn't reply in chat: %s", error)
-                    if "sign in" in str(error).lower() or "can't act" in str(error).lower():
-                        self._tiktok_replies.clear()
-                        self.runtime.to_ui(self.notice.emit, "error", f"TikTok replies stopped: {error}")
-                        return
+                    self._tiktok_replies.clear()
+                    self.runtime.to_ui(self.notice.emit, "error", f"TikTok replies stopped: {error}")
+                    return
                 await asyncio.sleep(TIKTOK_REPLY_GAP_S)
         finally:
             self._tiktok_replying = False

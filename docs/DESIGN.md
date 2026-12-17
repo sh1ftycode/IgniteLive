@@ -98,10 +98,10 @@ the Streamlabs adapter.
 - It is read-only. It connects by `@unique_id` with no login and emits Comment,
   Gift, Like, Follow, Share, Join, viewer count (RoomUserSeq), LiveEnd, Connect,
   and Disconnect events.
-- **External dependency:** each connection needs a signed WebSocket URL from
-  the **Euler Stream** signing service (`api.eulerstream.com`). There are free
-  community rate limits, and an API key raises them. Upstream says plainly that
-  it is "not a production-ready API" and is a reverse-engineering project.
+- **External dependency (no longer used):** each connection needs a signed
+  WebSocket URL from a third-party signing service. Ignite no longer connects
+  this way. The desktop app reads TikTok's own LIVE page in a hidden window
+  (`desktop/main/tiktok-browser.js`), signed in or not, and needs no signer.
 - Error types we must map to UI states: `UserOfflineError`,
   `UserNotFoundError`, `AgeRestrictedError`, `WebcastBlockedError`,
   `SignatureRateLimitError` (exposes `RateLimit-Reset`), `SignAPIError`.
@@ -153,7 +153,6 @@ flowchart LR
     Store["Settings JSON + OS keychain"]
   end
   TT[(TikTok LIVE<br/>webcast)] -->|events| Chat
-  Euler[(Euler Stream<br/>signer)] -.signed WS URL.-> Chat
   SL <-->|undocumented API| Streamlabs[(Streamlabs)]
   OBSC <-->|ws://localhost:4455| OBS[OBS Studio]
   OVS -->|Browser Source| OBS
@@ -723,9 +722,8 @@ compromised repository; signing the builds would.
 | Streamlabs changes or blocks the undocumented `/slobs/tiktok/*` routes | **High over time** | Isolated adapter labeled "experimental"; manual RTMP entry always available; contract tests on response shape. |
 | Streamlabs flags the account for using a spoofed Streamlabs Desktop User-Agent | Medium | Disclose this in the UI. One request per user action, no polling. |
 | The account lacks Streamlabs TikTok LIVE access (application approval) | Common | Show `application_status`/`can_be_live` before Generate. |
-| Euler signer rate limits or downtime break chat | Medium | Exponential backoff that respects `RateLimit-Reset`; an optional user-supplied Euler key; chat is "degraded" and never blocks streaming or music. |
+| TikTok changes its LIVE page or blocks embedded browsers | Medium | The page reader is one module (`desktop/main/tiktok-browser.js`); chat is "degraded" and never blocks streaming or music. |
 | TikTok changes its webcast protocol | Medium | Pin the IgniteLiveAPI version; upgrade deliberately. |
-| Euler Stream sees which usernames you connect to | Certain | Disclose in Settings. |
 | Twitch changes anonymous IRC reading (`justinfan` login) | Low | It's Twitch's documented, long-standing read-only mode; the client reconnects with backoff and reports a clear error for unknown channels. |
 | YouTube changes its web chat endpoints (`/live_chat` page, `youtubei/v1/live_chat/get_live_chat`) | Medium | Isolated adapter (`integrations/youtube_chat.py`); failures become "retrying" statuses, never crashes. The official Data API is the fallback, but its chat polling costs quota on every request, so it isn't the default. |
 | Microsoft changes Edge's voice service (used through the `edge-tts` library) | Medium | Kept as a pinned dependency to upgrade; failures skip that message and show a "degraded" status, never block chat. The offline system voices remain as a fallback choice. `edge-tts` is LGPL, so the build ships it as replaceable `.py` files. |
