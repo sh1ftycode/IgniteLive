@@ -84,7 +84,6 @@ input[type="range"] { accent-color: var(--accent); }
 
 /* The pages inside a tab (Chat: Chat and Viewers), above the page. */
 .subnav { max-width: 1240px; margin: 0 auto; padding: 14px 24px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
-.subnav.wide { max-width: none; }
 .subnav .tabs { flex: 1 1 auto; }
 .subnav + .page { padding-top: 14px; }
 .main.with-subnav { display: flex; flex-direction: column; }

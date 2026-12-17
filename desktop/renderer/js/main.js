@@ -127,8 +127,11 @@ async function show(key) {
   const tab = tabOf(key);
   const bar = subnav(tab, key, go, tab && tab.key === 'settings' ? advancedSwitch() : null);
   main.classList.toggle('with-subnav', !!bar);
-  if (bar) bar.classList.toggle('wide', page.el.classList.contains('wide')); // Lines up with a page that takes the full width.
   replace(main, bar, page.el);
+  if (bar) { // The tabs line up with the page under them, whatever its width and padding.
+    const box = getComputedStyle(page.el);
+    Object.assign(bar.style, { maxWidth: box.maxWidth, paddingLeft: box.paddingLeft, paddingRight: box.paddingRight });
+  }
   if (page.update) page.update(store.state, new Set());
   requestAnimationFrame(ctx.resyncPlayer);
 }
