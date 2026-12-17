@@ -57,14 +57,14 @@ Electron main  ──spawn──▶  ignite-host (Python, no window)  ◀── 
 - **Accounts are Ignite's own.** Account → Sign in / Create account sends a username and password to the Ignite account
   backend (`/v1/auth/login`, `/v1/auth/register`, added in `web/`); the token goes to the OS keychain. The browser
   device sign-in is kept as an alternative. Streamlabs is only ever used to make a TikTok stream key and is shown
-  separately (API & Integrations, Stream Control). **Password recovery and email verification do not exist** because
+  separately (Settings › Connections, Home). **Password recovery and email verification do not exist** because
   accounts have no email address; the Account page says so instead of showing buttons that cannot work.
-- **TikTok access.** "Check Streamlabs Access" (API & Integrations, Stream Control, setup guide) opens the exact page
+- **TikTok access.** "Check Streamlabs Access" (Settings › Connections, Home) opens the exact page
   `https://tiktok.com/falcon/live_g/live_access_pc_apply/result/index.html?id=GL6399433079641606942&lang=en-US` in the
   system browser, with text that it does not grant access and is not a sign-in. Tested in `desktop/test/main.test.mjs`.
 - **Discord Rich Presence application.** Already a setting plus a server-provided default (`live/presence.py`
   `app_for`): the interface shows only an "Advanced" override, never the IDs.
-- **Experimental TikTok server mode** (`tiktok_via_server`): Live Chat → Experimental, off by default, labelled, explained.
+- **Experimental TikTok server mode** (`tiktok_via_server`): Chat → Experimental, off by default, labelled, explained.
 
 ## What was reused
 
@@ -81,22 +81,19 @@ Electron main  ──spawn──▶  ignite-host (Python, no window)  ◀── 
 
 ## What the interface covers
 
-| Page | What it does |
-|---|---|
-| Overview | Welcome, the five-step stream checklist, stream status, recent activity, platforms, quick actions |
-| Stream Control | Go live, OBS scenes and recording (including a vertical canvas), channels, stream key, Streamlabs, manual key |
-| Live Chat | Every platform's chat in one virtual list, platform and gift filters, highlight words, experimental TikTok mode |
-| Alerts | Full rule editor (every trigger and action), goals editor, test alerts and simulated events |
-| Music | Now playing, queue, requests, background playlist, volume, and the in-app player |
-| Games | Tug-of-war, boss fight and chat poll, each with its own settings |
-| Viewers | Who is here, everyone Ignite has seen, points, blocking, TikTok mute and kick, leaderboards |
-| Overlays | Links (hosted and local), previews with sample data, add to OBS with a scene picker, overlay look, overlay accent, font and custom CSS |
-| Themes | Ignite's own colours, glass or solid window, overlay themes, a full custom theme editor, dashboard background |
-| Analytics | Stream history, one chart per metric, and a full report per stream with drops, songs, games, clips and CSV |
-| API & Integrations | OBS, Streamlabs and TikTok access, Discord and Rich Presence, YouTube, Minecraft |
-| Preferences | General, commands, message templates, music, text to speech (Edge and this computer's voices), moderation, panic, points, profiles, advanced |
-| Account | Sign in, create an account, browser sign-in, sync state, this computer |
-| Setup guide | Five steps including OBS tuning worked out from this computer's hardware |
+The sidebar has five tabs (`renderer/js/nav.js`). Each holds one or more pages, shown as tabs along the top.
+You can reorder, rename and hide the sidebar's tabs; Settings always shows. Old page addresses (`#overview`,
+`#stream`) open Home. "Show advanced settings" (Settings) adds the rarer Preferences tabs, Rich Presence,
+Minecraft, the local API and the manual stream key.
+
+| Tab | Pages | What they do |
+|---|---|---|
+| Home | Home | The cards you choose (Customize Home): Go Live, stats, channels, chat, stream key, OBS controls, checklist, activity, search, shortcuts, tips |
+| Chat | Chat, Viewers | Every platform's chat in one virtual list, with a viewer's repeated gifts stacked; who is here, points, blocking, TikTok mute and kick, leaderboards |
+| Music | Music | Now playing, queue, requests (they can be switched off), background playlist, volume, and the in-app player |
+| Overlays | Overlays, Alerts, Themes | Overlay links, previews and look; the alert rule editor and goals; Ignite's colours, overlay themes and the theme editor |
+| Settings | Connections, Preferences, Account, Games, Analytics | OBS, Streamlabs, TikTok, Discord and overlay links; preferences; your Ignite account; chat games; stream history |
+| Setup guide | | Three steps: your channels, OBS (overlays added and settings tuned in one click), and going live |
 
 ## Still only in the PyQt interface
 
@@ -105,7 +102,7 @@ are removed in 2.0.0. Flatpak is not rebuilt yet: it needs its own Electron mani
 
 ## The chat pop-out
 
-Live Chat's "Pop-out chat" button opens a second, frameless, see-through `BrowserWindow` (`main/main.js` `openPopout`):
+Chat's "Pop-out chat" button opens a second, frameless, see-through `BrowserWindow` (`main/main.js` `openPopout`):
 draggable by its own header, resizable from its edges, with Chat/Viewers tabs, a stats strip, music buttons and an
 options menu (filters, show/hide stats and music, background opacity, text size). It shares the same preload and the
 same event stream as the main window (`send()` now writes to both), so it needs no bridge connection of its own.

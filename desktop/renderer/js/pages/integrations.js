@@ -9,20 +9,23 @@ export default function integrations(ctx) {
   const redraw = liveView(el, () => {
     const s = ctx.store.state;
     return [
-      h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'API & Integrations'),
+      h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Connections'),
         h('p', null, 'Everything Ignite connects to, in one place.'))),
       h('div', { class: 'grid cols-2' }, obs(s), tiktok(s, local, redraw)),
-      h('div', { class: 'grid cols-2' }, discord(s), presence(s)),
-      h('div', { class: 'grid cols-2' }, minecraft(s)),
-      h('div', { class: 'page-head' }, h('div', null, h('h2', null, 'Widgets and API'))),
-      h('div', { class: 'grid cols-2' }, hostedCard(s, local, redraw), localCard(s, local, redraw)),
+      // Rich Presence, Minecraft and the local API are for few people: they show with advanced settings.
+      h('div', { class: 'grid cols-2' }, discord(s), ctx.advanced ? presence(s) : null),
+      ctx.advanced ? h('div', { class: 'grid cols-2' }, minecraft(s)) : null,
+      h('div', { class: 'page-head' }, h('div', null, h('h2', null, ctx.advanced ? 'Widgets and API' : 'Overlay links'))),
+      h('div', { class: 'grid cols-2' }, hostedCard(s, local, redraw), ctx.advanced ? localCard(s, local, redraw) : null),
     ];
   });
   window.ignite.tiktokBrowser('status').then((signedIn) => { local.tiktokBrowser = signedIn === true; redraw(); }, () => {});
   // The addresses carry keys, so they are asked for once here rather than kept in the state.
-  ask('api_addresses', {}, 'The API addresses could not be loaded.').then((result) => {
-    if (result && result.data) { local.api = result.data; redraw(); }
-  });
+  if (ctx.advanced) {
+    ask('api_addresses', {}, 'The API addresses could not be loaded.').then((result) => {
+      if (result && result.data) { local.api = result.data; redraw(); }
+    });
+  }
   return { el, watch: ['status', 'settings', 'secrets', 'streamlabs', 'obs', 'presence', 'links', 'ignite_account', 'tiktok_account'], update: redraw };
 }
 

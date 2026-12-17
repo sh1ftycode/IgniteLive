@@ -73,7 +73,7 @@ export default function chat(ctx) {
   const list = h('div', { class: 'vlist', role: 'log', 'aria-live': 'off', 'aria-label': 'Chat' });
   const newer = h('button', { class: 'btn primary small newbar', type: 'button', hidden: true, onClick: () => vlist.toBottom() }, 'Jump to the latest');
   const emptyEl = h('div', { class: 'empty', style: { position: 'absolute', inset: 0, justifyContent: 'center', pointerEvents: 'none' } },
-    h('strong', null, 'No messages yet'), h('div', null, 'Connect a channel in Stream Control. Chat appears here as it arrives.'));
+    h('strong', null, 'No messages yet'), h('div', null, 'Add your channels on Home. Chat appears here as it arrives.'));
   const wrap = h('div', { style: { position: 'relative', flex: 1, minHeight: 0, display: 'flex' } }, list, emptyEl, newer);
   list.style.flex = '1';
   const toolbar = h('div', { class: 'row between wrap' });
@@ -137,7 +137,7 @@ export default function chat(ctx) {
 
   const column = h('div', { class: 'chat-column' }, h('div', { class: 'chat-main' }, toolbar, wrap, composer.el), side.el);
   const el = h('div', { class: 'page wide' },
-    h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Live Chat'), h('p', null, 'Messages from every connected channel, newest at the bottom.'))),
+    h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Chat'), h('p', null, 'Messages from every connected channel, newest at the bottom.'))),
     column, experimental);
   el.style.display = 'flex';
   return {

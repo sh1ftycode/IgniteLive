@@ -1,12 +1,13 @@
+// Home's cards from the old Overview (pages/home.js puts them together).
+
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { logo } from '../logos.js';
-import { ago, duration, number } from '../format.js';
-import { act, badge, button, empty, liveView, platformName, toast } from '../ui.js';
+import { ago, number } from '../format.js';
+import { act, button, empty, platformName, toast } from '../ui.js';
 import { checklist } from '../progress.js';
 import { openPalette } from '../palette.js';
 import { checkedGoLive, openChecklist } from '../golive.js';
-import { chatComposer } from './chat.js';
 
 const TIPS = [
   { title: 'Level Up Your Streams', text: 'Discover new overlays, alerts, and tools to make your streams stand out.', page: 'overlays' },
@@ -15,39 +16,22 @@ const TIPS = [
 ];
 const RATE_WINDOW_MS = 60 * 1000;
 
-export default function overview(ctx) {
-  const el = h('div', { class: 'page overview' });
-  const local = { tip: 0, menu: false };
-  const composer = chatComposer();
-  const redraw = liveView(el, () => {
-    const s = ctx.store.state;
-    const name = s.ignite_account && s.ignite_account.username;
-    const obsUp = !!(s.obs && s.obs.connected);
-    const items = checklist(s, ctx.checks);
-    const done = items.filter((i) => i.done).length;
-    return [
-      h('div', { class: 'welcome' },
-        h('div', { class: 'welcome-mark' }, logo('rocket', 64)),
-        h('div', { style: { flex: 1 } }, h('h1', null, name ? `Welcome back, ${name}!` : 'Welcome to IgniteLive!'),
-          h('p', { class: 'muted' }, s.live ? 'You are live. Have a great stream.' : 'Ready to go live? Let\'s make it happen.')),
-        goLive(ctx, s, obsUp, local, redraw)),
-      h('button', { class: 'btn outline wide command-bar', type: 'button', onClick: () => openPalette(ctx) },
-        icon('search', 16), h('span', { style: { flex: 1, textAlign: 'left' } }, 'Search or run a command…'), h('kbd', null, 'Ctrl K')),
-      metrics(s),
-      h('div', { class: 'grid mock-top' }, checklistCard(ctx, items, done), statusCard(ctx, s, obsUp), tipCard(ctx, local, redraw)),
-      h('div', { class: 'grid mock-bottom' }, activity(ctx, s), platforms(ctx, s), quick(ctx)),
-      h('div', { class: 'grid cols-2' }, scenesCard(s, obsUp), chatCard(ctx, s, composer)),
-    ];
-  });
-  return {
-    el,
-    watch: ['live', 'obs', 'status', 'platforms', 'settings', 'chat', 'key', 'ignite_account', 'reports', 'stats', 'activity', 'tiktok_account'],
-    update(s, changed) { composer.paint(s); redraw(s, changed); },
-    destroy() {},
-  };
+/** The greeting and the Go Live button. */
+export function welcomeCard(ctx, s, local, redraw) {
+  const name = s.ignite_account && s.ignite_account.username;
+  return h('div', { class: 'welcome' },
+    h('div', { class: 'welcome-mark' }, logo('rocket', 64)),
+    h('div', { style: { flex: 1 } }, h('h1', null, name ? `Welcome back, ${name}!` : 'Welcome to IgniteLive!'),
+      h('p', { class: 'muted' }, s.live ? 'You are live. Have a great stream.' : 'Ready to go live? Let\'s make it happen.')),
+    goLive(s, !!(s.obs && s.obs.connected), local, redraw));
 }
 
-function goLive(ctx, s, obsUp, local, redraw) {
+export function searchBar(ctx) {
+  return h('button', { class: 'btn outline wide command-bar', type: 'button', onClick: () => openPalette(ctx) },
+    icon('search', 16), h('span', { style: { flex: 1, textAlign: 'left' } }, 'Search or run a command…'), h('kbd', null, 'Ctrl K'));
+}
+
+function goLive(s, obsUp, local, redraw) {
   const run = (name) => () => { local.menu = false; redraw(); return act(() => window.ignite.command(name)); };
   const need = (fn) => () => (obsUp ? fn() : toast('Connect OBS first', 'info'));
   const start = need(() => checkedGoLive());
@@ -58,12 +42,11 @@ function goLive(ctx, s, obsUp, local, redraw) {
   return h('div', { class: `golive ${s.live ? 'live' : ''}` }, main, more, local.menu ? h('div', { class: 'menu', role: 'menu' },
     h('button', { role: 'menuitem', type: 'button', onClick: s.live ? need(run('stop_stream')) : () => { local.menu = false; redraw(); start(); } }, s.live ? 'Stop streaming' : 'Start streaming'),
     h('button', { role: 'menuitem', type: 'button', onClick: need(run('send_key')) }, 'Put the stream key in OBS'),
-    h('button', { role: 'menuitem', type: 'button', onClick: openChecklist }, 'Check first'),
-    h('button', { role: 'menuitem', type: 'button', onClick: () => ctx.go('stream') }, 'Open Stream Control')) : null);
+    h('button', { role: 'menuitem', type: 'button', onClick: openChecklist }, 'Check first')) : null);
 }
 
 /** Viewers now, chat in the last minute, gifts and new followers since Ignite opened (the same four as the PyQt overview). */
-function metrics(s) {
+export function metrics(s) {
   const viewers = (s.stats && s.stats.total && s.stats.total.viewers) ?? null;
   const now = Date.now();
   const rate = (s.chat || []).filter((m) => m.kind === 'comment' && now - m.at < RATE_WINDOW_MS).length;
@@ -87,7 +70,9 @@ function prog(done, total) {
   return h('div', { class: 'prog' }, h('i', { style: { width: `${(done / total) * 100}%` } }));
 }
 
-function checklistCard(ctx, items, done) {
+export function checklistCard(ctx, s) {
+  const items = checklist(s, ctx.checks);
+  const done = items.filter((i) => i.done).length;
   return h('section', { class: 'card panel checklist' },
     h('header', null, h('h2', null, 'Stream Preparation Checklist'), h('span', { class: 'count-text' }, `${done} / ${items.length}`)),
     prog(done, items.length),
@@ -97,20 +82,7 @@ function checklistCard(ctx, items, done) {
       h('button', { class: 'btn outline', type: 'button', onClick: openChecklist }, 'View Details', icon('arrow', 16))));
 }
 
-function statusCard(ctx, s, obsUp) {
-  const last = (s.reports || [])[0];
-  const when = last && (typeof last.started === 'number' ? (last.started < 1e12 ? last.started * 1000 : last.started) : Date.parse(last.started));
-  return panel('Stream Status', h('div', { class: 'stack', style: { gap: '14px' } },
-    h('div', { class: 'status-big' }, h('span', { class: `big-dot ${s.live ? 'live' : 'ok'}` }), h('span', null, s.live ? 'Live' : 'Offline')),
-    h('div', { class: 'muted' }, s.live ? 'Your stream is on the air.' : 'Your stream is currently offline.'),
-    h('button', { class: 'btn outline wide', type: 'button', onClick: () => (obsUp
-      ? (s.live ? act(() => window.ignite.command('stop_stream')) : checkedGoLive()) : toast('Connect OBS first', 'info')) },
-    icon(s.live ? 'stop' : 'play', 16), s.live ? 'Stop Streaming' : 'Start Streaming'),
-    h('div', { class: 'last' }, h('div', { class: 'muted' }, 'Last Stream'),
-      last && Number.isFinite(when) ? h('div', null, `${ago(when)}  •  ${duration(last.duration_min)}`) : h('div', { class: 'muted' }, 'No finished streams yet'))), null, 'status');
-}
-
-function tipCard(ctx, local, redraw) {
+export function tipCard(ctx, local, redraw) {
   const tip = TIPS[local.tip];
   return h('section', { class: `card tip art-${local.tip}` },
     h('div', { class: 'art', 'aria-hidden': 'true' }, icon(['overlays', 'music', 'themes'][local.tip], 84)),
@@ -121,7 +93,7 @@ function tipCard(ctx, local, redraw) {
 
 const ICON_OF = { gift: 'gift', follow: 'heart', comment: 'chat', join: 'viewers', share: 'heart' };
 
-function activity(ctx, s) {
+export function activity(ctx, s) {
   const rows = (s.activity || []).slice(-4).reverse();
   const link = h('button', { class: 'link', type: 'button', onClick: () => ctx.go('alerts') }, 'View All', icon('arrow', 14));
   return panel('Recent Activity', rows.length ? h('div', { class: 'list' }, rows.map((a) => h('div', { class: 'list-row' },
@@ -133,17 +105,7 @@ function activity(ctx, s) {
     : empty('Nothing yet', 'Gifts, followers and shares show up here while you stream.'), link, 'activity');
 }
 
-function platforms(ctx, s) {
-  const link = h('button', { class: 'link', type: 'button', onClick: () => ctx.go('stream') }, 'Manage', icon('arrow', 14));
-  return panel('Your Platforms', h('div', { class: 'list' }, ['twitch', 'youtube', 'tiktok'].map((key) => {
-    const p = (s.platforms || {})[key] || {};
-    return h('div', { class: 'list-row plat' }, h('span', { class: 'plat-logo' }, logo(key, 34)),
-      h('div', { style: { flex: 1 } }, platformName(key), p.channel ? h('span', { class: 'muted small' }, `  ${p.channel}`) : null), p.live ? badge('Live', 'err') : null,
-      h('span', { class: `state ${p.connected ? 'ok' : ''}` }, p.connected ? h('span', { class: 'row', style: { gap: '8px' } }, h('i', { class: 'dot ok' }), 'Connected') : p.channel ? 'Not connected' : 'Not set up'));
-  })), link, 'platforms');
-}
-
-function quick(ctx) {
+export function quick(ctx) {
   const row = (iconName, title, hint, onClick, external) => h('button', { class: 'quick-row', type: 'button', onClick },
     h('span', { class: 'ico' }, icon(iconName, 22)), h('span', { style: { flex: 1, textAlign: 'left' } }, h('div', null, title), hint ? h('div', { class: 'muted small' }, hint) : null),
     external ? icon('external', 18) : null);
@@ -154,24 +116,13 @@ function quick(ctx) {
     row('themes', 'Change Theme', null, () => ctx.go('themes'))), null, 'quick');
 }
 
-/** Switch OBS to a scene from here. */
-function scenesCard(s, obsUp) {
-  const obs = s.obs || {};
-  const scenes = obs.scenes || [];
-  return panel('Scenes', obsUp
-    ? (scenes.length ? h('div', { class: 'row wrap' }, scenes.map((name) => button({ label: name, small: true, variant: name === obs.scene ? 'primary' : '',
-      title: `Switch OBS to ${name}`, onClick: () => act(() => window.ignite.command('switch_scene', { name })) })))
-      : h('div', { class: 'muted' }, 'OBS has no scenes.'))
-    : h('div', { class: 'muted' }, 'Connect OBS to switch scenes from here.'), null, 'scenes');
-}
-
 /** The newest TikTok chat, and a box to say something in it (when TikTok is signed in on your account). */
-function chatCard(ctx, s, composer) {
+export function chatCard(ctx, s, composer) {
   const lines = (s.chat || []).filter((m) => m.kind === 'comment').slice(-6);
   return panel('Chat', h('div', { class: 'stack' },
     lines.length ? h('div', { class: 'list' }, lines.map((m) => h('div', { class: 'list-row' },
       h('div', { style: { flex: 1, minWidth: 0 } }, h('b', null, m.name), ' ', h('span', { class: 'muted small' }, m.platform_name || platformName(m.platform)),
         h('div', { class: 'ellipsis' }, m.text))))) : empty('No messages yet', 'Chat from your connected platforms appears here.'),
     composer.el), h('div', { class: 'row', style: { justifyContent: 'flex-end' } },
-    button({ label: 'Open Live Chat', small: true, onClick: () => ctx.go('chat') })), 'chat');
+    button({ label: 'Open Chat', small: true, onClick: () => ctx.go('chat') })), 'chat');
 }

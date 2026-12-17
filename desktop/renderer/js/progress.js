@@ -1,6 +1,6 @@
 // "Before you go live": every item is worked out from what Ignite knows, or from what you have opened yourself.
 
-/** The five checks shown on the Overview. `checks` holds the pages you have looked at: { overlays, alerts }. */
+/** The five checks on Home. `checks` holds the pages you have looked at: { overlays, alerts }. */
 export function checklist(state, checks = {}) {
   return [
     { id: 'obs', text: 'OBS Connected', done: !!(state.obs && state.obs.connected), page: 'integrations' },

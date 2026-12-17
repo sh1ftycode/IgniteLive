@@ -424,12 +424,12 @@ function createMenu() {
     {
       label: 'View',
       submenu: [
-        { label: 'Overview', accelerator: 'CmdOrCtrl+1', click: go('overview') },
-        { label: 'Stream Control', accelerator: 'CmdOrCtrl+2', click: go('stream') },
-        { label: 'Live Chat', accelerator: 'CmdOrCtrl+3', click: go('chat') },
-        { label: 'Alerts', accelerator: 'CmdOrCtrl+4', click: go('alerts') },
-        { label: 'Overlays', accelerator: 'CmdOrCtrl+5', click: go('overlays') },
-        { label: 'Preferences', accelerator: 'CmdOrCtrl+,', click: go('preferences') },
+        // Ctrl+1 to Ctrl+5 follow the sidebar, which you can rearrange: the window handles them, not this menu.
+        { label: 'Home', click: go('home') },
+        { label: 'Chat', click: go('chat') },
+        { label: 'Music', click: go('music') },
+        { label: 'Overlays', click: go('overlays') },
+        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: go('preferences') },
         { type: 'separator' },
         { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
         ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'toggleDevTools' }, { role: 'reload' }]),

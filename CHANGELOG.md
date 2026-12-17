@@ -5,11 +5,22 @@ starts with its section from this file (see `.github/workflows/build.yml`).
 For versions before 1.6.1, see the
 [GitHub releases](https://github.com/sh1ftycode/IgniteLive/releases).
 
-## Unreleased
+## 2.0.7
 
 ### New
 
-- **Read TikTok chat from your LIVE page too.** In API & Integrations, sign in to TikTok and Ignite also reads your
+- **A simpler Ignite: five tabs.** Home, Chat, Music, Overlays and Settings. Every page is still there, as a tab
+  inside one of them: Viewers is in Chat, Alerts and Themes in Overlays, and Connections, Preferences, Account,
+  Games and Analytics in Settings.
+- **Make the sidebar yours.** The button at the bottom of the sidebar moves tabs up or down, renames them and hides
+  the ones you don't use.
+- **Choose what Home shows.** Go Live, your stats, channels, chat and stream key to start with. Customize Home adds
+  OBS controls, the checklist, recent gifts and more, in the order you like.
+- **Basic and advanced settings.** Settings shows the common options. "Show advanced settings" adds the rest.
+- **Setup is three steps:** your channels, OBS, and going live. One button adds your overlays to OBS and tunes it
+  for this computer.
+- **Gifts stack in chat.** A viewer's combo is one line that counts up, and the same gift again adds to it.
+- **Read TikTok chat from your LIVE page too.** In Settings › Connections, sign in to TikTok and Ignite also reads your
   chat the way TikTok shows it to you, in a hidden page with no video. Messages both get arrive once. The log says
   how many it caught that the direct connection missed.
 - **TikTok emotes and questions reach chat.** Emote-only messages show as [emote], and LIVE questions as comments.

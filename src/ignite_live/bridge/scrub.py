@@ -16,7 +16,11 @@ _RULES = (
     (re.compile(r"\bthe server\b", re.I), "Ignite"),
     (re.compile(r"Port \d+ is in use\. Change it in Settings\."),
      "Overlays can't start: another copy of Ignite may still be running. Close it and restart Ignite."),
-    (re.compile(r"\bin Live Chat\b"), "in Stream Control"),  # Where channels are set up in this interface.
+    # Places named by the old interface, as this one calls them.
+    (re.compile(r"\bin Live Chat\b"), "on Home"),  # Where channels are set up.
+    (re.compile(r"(?:File → )?Preferences → (?:Discord|OBS|Minecraft)\b"), "Settings › Connections"),
+    (re.compile(r"(?:File → )?Preferences → Text to speech\b"), "Settings › Preferences › Text to speech"),
+    (re.compile(r"(?:File → )?Preferences → Experimental\b"), "Settings › Preferences › General"),
 )
 # Connections that are Ignite's own plumbing, not something to show in the interface.
 HIDDEN_SOURCES = {"backend", "remote", "api", "overlay"}

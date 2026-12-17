@@ -22,6 +22,7 @@ const TABS = [
   ['speech', 'Text to speech'], ['moderation', 'Moderation'], ['panic', 'Panic button'], ['points', 'Points'],
   ['profiles', 'Profiles'], ['advanced', 'Advanced'], ['about', 'About'],
 ];
+const BASIC_TABS = ['general', 'commands', 'music', 'speech', 'moderation', 'about']; // The rest show with advanced settings.
 
 /** Which tab a setting belongs to; anything unclaimed goes to Advanced. */
 export function groupOf(key) {
@@ -43,6 +44,7 @@ function isSimple(value) {
 }
 
 export default function preferences(ctx) {
+  const shownTabs = ctx.advanced ? TABS : TABS.filter(([key]) => BASIC_TABS.includes(key));
   const local = { tab: 'general', query: '', focus: sessionStorage.getItem('focusSetting') };
   if (local.focus) {
     sessionStorage.removeItem('focusSetting');
@@ -53,7 +55,7 @@ export default function preferences(ctx) {
   const tabBar = h('div');
   const body = h('div');
   const drawTabs = () => { tabBar.hidden = !!local.query.trim(); };
-  tabBar.append(tabs(TABS, local.tab, (t) => { local.tab = t; redraw(); }));
+  tabBar.append(tabs(shownTabs, local.tab, (t) => { local.tab = t; redraw(); }));
 
   const redraw = liveView(body, () => {
     const s = ctx.store.state;

@@ -1,23 +1,8 @@
-import { h } from '../dom.js';
-import { accessText, act, badge, button, card, copyButton, dot, field, liveView, platformName, select, statusKind, toast } from '../ui.js';
-import { confirm } from '../confirm.js';
-import { checkedGoLive, openChecklist } from '../golive.js';
+// Home's cards from the old Stream Control (pages/home.js puts them together).
 
-export default function stream(ctx) {
-  const el = h('div', { class: 'page' });
-  const local = { revealed: null, title: null, category: '' };
-  const redraw = liveView(el, () => {
-    const s = ctx.store.state;
-    return [
-      h('div', { class: 'page-head' }, h('div', null, h('h1', null, 'Stream Control'),
-        h('p', null, 'Connect your channels and OBS, then go live.'))),
-      goLive(s),
-      h('div', { class: 'grid cols-2' }, obsCard(s), channelsCard(s)),
-      keyCard(ctx, s, local, redraw),
-    ];
-  });
-  return { el, watch: ['live', 'obs', 'status', 'platforms', 'settings', 'key', 'streamlabs', 'targets', 'busy', 'categories'], update: redraw };
-}
+import { h } from '../dom.js';
+import { accessText, act, badge, button, card, copyButton, dot, field, platformName, select, statusKind, toast } from '../ui.js';
+import { confirm } from '../confirm.js';
 
 /** "3 h" or "40 min", as the stream key's time left (the same words the PyQt app used). */
 export function hoursLeft(expiresAt, now = Date.now() / 1000) {
@@ -25,22 +10,7 @@ export function hoursLeft(expiresAt, now = Date.now() / 1000) {
   return remaining >= 3600 ? `${Math.round(remaining / 3600)} h` : `${Math.max(1, Math.floor(remaining / 60))} min`;
 }
 
-function goLive(s) {
-  const obsUp = s.obs && s.obs.connected;
-  const stop = async () => {
-    const yes = await confirm('Stop streaming', "Stop OBS's output? Your viewers will see the stream end. The key stays valid, so you can go live again.", 'Stop');
-    if (yes) await act(() => window.ignite.command('stop_stream'));
-  };
-  return h('div', { class: 'card row between' },
-    h('div', { class: 'row' }, dot(s.live ? 'live' : '', s.live ? 'pulse' : ''), h('div', null,
-      h('h2', null, s.live ? 'You are live' : 'Ready when you are'),
-      h('div', { class: 'muted' }, obsUp ? (s.live ? 'OBS is streaming.' : 'OBS is connected and idle.') : 'Connect OBS to start streaming from here.'))),
-    button({ label: s.live ? 'Stop streaming' : 'Start streaming', icon: s.live ? 'stop' : 'play', variant: s.live ? 'danger' : 'primary',
-      off: obsUp ? '' : 'Connect OBS first', onClick: s.live ? stop : () => checkedGoLive() }),
-    s.live ? null : button({ label: 'Check first', icon: 'check', small: true, onClick: openChecklist }));
-}
-
-function obsCard(s) {
+export function obsCard(s) {
   const obs = s.obs || {};
   const status = s.status.obs || { state: 'offline', detail: '' };
   const run = (name) => () => act(() => window.ignite.command(name));
@@ -68,10 +38,10 @@ function obsCard(s) {
       button({ label: 'Save a vertical clip', small: true, onClick: run('save_vertical_clip') })) : null,
     targets,
     h('div', { class: 'row' }, button({ label: 'Reconnect', icon: 'refresh', small: true, onClick: () => act(() => window.ignite.call('reconnect_obs')) }),
-      h('span', { class: 'muted small' }, 'Address and password are in API & Integrations.'))));
+      h('span', { class: 'muted small' }, 'Address and password are in Settings › Connections.'))));
 }
 
-function channelsCard(s) {
+export function channelsCard(s) {
   const rows = Object.entries(s.platforms || {}).map(([key, p]) => {
     const input = h('input', { class: 'input', value: p.channel, placeholder: key === 'youtube' ? '@handle or link' : 'username', spellcheck: 'false', 'aria-label': `${platformName(key)} channel` });
     const status = s.status[key] || { state: 'offline', detail: '' };
@@ -86,7 +56,8 @@ function channelsCard(s) {
   return card('Channels', h('div', { class: 'stack' }, rows));
 }
 
-function keyCard(ctx, s, local, redraw) {
+/** The TikTok stream key. The manual key and the Streamlabs token are advanced. */
+export function keyCard(ctx, s, local, redraw) {
   const k = s.key || {};
   const streamlabs = s.streamlabs;
   const busy = (s.busy || []).includes('key');
@@ -136,20 +107,20 @@ function keyCard(ctx, s, local, redraw) {
       redraw();
     } }) : null, k.present ? copyButton(() => local.revealed && local.revealed.key, 'Copy key') : null,
     k.present && k.expires_at ? h('span', { class: 'muted small' }, `Ready, expires in ${hoursLeft(k.expires_at)}`) : null),
-    h('div', { class: 'divider' }),
-    h('div', { class: 'muted small' }, 'Already have a key from somewhere else?'),
-    h('div', { class: 'grid cols-2' }, server, manual),
-    button({ label: 'Use this key', small: true, onClick: async () => {
+    ctx.advanced ? h('div', { class: 'divider' }) : null,
+    ctx.advanced ? h('div', { class: 'muted small' }, 'Already have a key from somewhere else?') : null,
+    ctx.advanced ? h('div', { class: 'grid cols-2' }, server, manual) : null,
+    ctx.advanced ? button({ label: 'Use this key', small: true, onClick: async () => {
       const ok = await act(() => window.ignite.call('use_manual_key', { server: server.value, key: manual.value }));
       if (ok) manual.value = '';
-    } }),
-    h('div', { class: 'divider' }),
-    h('div', { class: 'muted small' }, 'Streamlabs token, if browser sign-in does not work'),
-    h('div', { class: 'row' }, token, button({ label: 'Use token', small: true, onClick: async () => {
+    } }) : null,
+    ctx.advanced ? h('div', { class: 'divider' }) : null,
+    ctx.advanced ? h('div', { class: 'muted small' }, 'Streamlabs token, if browser sign-in does not work') : null,
+    ctx.advanced ? h('div', { class: 'row' }, token, button({ label: 'Use token', small: true, onClick: async () => {
       if (!token.value.trim()) return;
       const ok = await act(() => window.ignite.call('use_streamlabs_token', { token: token.value }));
       if (ok) token.value = '';
-    } })),
+    } })) : null,
     h('div', { class: 'note' }, 'TikTok decides who may go live from a computer. ',
       button({ label: 'Check Streamlabs Access', small: true, icon: 'external', onClick: () => act(() => window.ignite.openExternal('tiktok_access')) }))));
 }

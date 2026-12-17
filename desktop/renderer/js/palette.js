@@ -11,6 +11,7 @@ export function actions(ctx) {
   const s = ctx.store.state;
   const list = ctx.PAGES.map(([key, text]) => ({ title: `Go to ${text}`, run: () => ctx.go(key), kind: 'Page' }));
   list.push({ title: 'Open the setup guide', run: () => ctx.go('setup'), kind: 'Page' });
+  if (ctx.customizeSidebar) list.push({ title: 'Customize the sidebar', run: () => ctx.customizeSidebar(), kind: 'Action' });
   if (s.obs && s.obs.connected) {
     list.push({ title: s.live ? 'Stop streaming' : 'Start streaming', kind: 'Action',
       run: () => act(() => window.ignite.command(s.live ? 'stop_stream' : 'start_stream')) });

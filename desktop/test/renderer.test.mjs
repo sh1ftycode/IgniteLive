@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore, CHAT_KEPT } from '../renderer/js/store.js';
+import { createStore, CHAT_KEPT, addChat } from '../renderer/js/store.js';
 import { label, ago, duration, initials } from '../renderer/js/format.js';
 import { atBottom } from '../renderer/js/virtual-list.js';
 import { matches } from '../renderer/js/palette.js';
@@ -165,4 +165,55 @@ test('a bass hit is a beat that then falls away', () => {
   const after = follow(quiet, (t += 33));
   assert.ok(after > 0 && after < 1);
   assert.equal(follow(loud, (t += 33)), after * 0.82 >= 0.01 ? Math.round(after * 0.82 * 100) / 100 : 0, 'no second hit within 240 ms');
+});
+
+test('the same viewer\'s same gift stacks into one line', () => {
+  const gift = (id, count, streaking, extra = {}) => ({ id, at: 1000 + id, kind: 'gift', key: 'tiktok:swiper', platform: 'tiktok', name: 'Swiper', gift: 'GOAT', count, diamonds: count * 2, streaking, ...extra });
+  let chat = [];
+  for (const [id, count, streaking] of [[1, 7, true], [2, 10, true], [3, 24, false]]) chat = addChat(chat, gift(id, count, streaking));
+  assert.deepEqual(chat.map((m) => [m.id, m.count, m.diamonds]), [[3, 24, 48]]); // A combo's ticks: its count so far.
+  chat = addChat(chat, { id: 4, at: 1004, kind: 'comment', key: 'tiktok:fan', text: 'wow' });
+  chat = addChat(chat, gift(5, 3, true));
+  chat = addChat(chat, gift(6, 5, false));
+  assert.deepEqual(chat.map((m) => [m.id, m.count]), [[4, undefined], [6, 29]]); // A second combo adds on, and moves down.
+  chat = addChat(chat, gift(7, 1, false, { gift: 'Rose' }));
+  chat = addChat(chat, gift(8, 1, false, { key: 'tiktok:other' }));
+  chat = addChat(chat, gift(9, 1, false, { at: 1009 + 120_000 }));
+  assert.deepEqual(chat.map((m) => m.id), [4, 6, 7, 8, 9]); // Another gift, another viewer, or much later: a line of its own.
+  const superChat = { id: 10, at: 1010, kind: 'gift', key: 'youtube:a', platform: 'youtube', gift: 'Super Chat', count: 1, message: 'hi' };
+  assert.equal(addChat(addChat([], superChat), { ...superChat, id: 11 }).length, 2);
+});
+
+test('five tabs hold every page, and old addresses still open theirs', async () => {
+  const { TABS, SECTIONS, pageFor, tabOf } = await import('../renderer/js/nav.js');
+  assert.deepEqual(TABS.map((t) => t.key), ['home', 'chat', 'music', 'overlays', 'settings']);
+  for (const page of ['home', 'chat', 'viewers', 'music', 'overlays', 'alerts', 'themes', 'integrations', 'preferences', 'account', 'games', 'analytics']) {
+    assert.ok(SECTIONS.some(([k]) => k === page), page);
+  }
+  assert.equal(pageFor('overview'), 'home');
+  assert.equal(pageFor('stream'), 'home');
+  assert.equal(pageFor('setup', { setup: 'Setup guide' }), 'setup');
+  assert.equal(pageFor('nowhere'), '');
+  assert.equal(tabOf('viewers').key, 'chat');
+  assert.equal(tabOf('analytics').key, 'settings');
+});
+
+test('the sidebar keeps your order, names and hidden tabs, but never hides Settings', async () => {
+  const { normalizeNav, visibleTabs } = await import('../renderer/js/nav.js');
+  const nav = normalizeNav({ order: ['music', 'bogus', 'home'], hidden: ['chat', 'settings', 'bogus'], names: { music: '  Songs  ', home: '', x: 'y' } });
+  assert.deepEqual(nav.order, ['music', 'home', 'chat', 'overlays', 'settings']);
+  assert.deepEqual(nav.hidden, ['chat']);
+  assert.deepEqual(nav.names, { music: 'Songs' });
+  assert.deepEqual(visibleTabs(nav).map((t) => [t.key, t.name]), [['music', 'Songs'], ['home', 'Home'], ['overlays', 'Overlays'], ['settings', 'Settings']]);
+  assert.deepEqual(normalizeNav('junk').order, ['home', 'chat', 'music', 'overlays', 'settings']);
+});
+
+test('Home cards keep your choice and order, and new cards come with their default', async () => {
+  const { CARDS, homeCards } = await import('../renderer/js/pages/home.js');
+  const defaults = homeCards(null);
+  assert.deepEqual(defaults.map((c) => c.key), CARDS.map((c) => c.key));
+  assert.deepEqual(defaults.filter((c) => c.on).map((c) => c.key), ['golive', 'stats', 'channels', 'chat', 'key']);
+  const mine = homeCards([{ key: 'chat', on: true }, { key: 'golive', on: false }, { key: 'nope', on: true }, { key: 'chat', on: false }]);
+  assert.deepEqual(mine.slice(0, 2), [{ key: 'chat', on: true }, { key: 'golive', on: false }]);
+  assert.equal(mine.length, CARDS.length);
 });

@@ -4,6 +4,29 @@
 const ACTIVITY_KEPT = 300; // Follows, gifts and shares shown on Alerts > Activity.
 export const CHAT_KEPT = 500;
 export const NOTICES_KEPT = 50;
+const STACK_LINES = 50; // A gift stacks on the same viewer's same gift among this many recent lines,
+const STACK_MS = 60_000; // sent within this long.
+
+/**
+ * Chat with one line added. A viewer's gift stacks on their last one of the same gift, which moves down to it:
+ * a TikTok combo's ticks give its count so far, and separate gifts add up. `base` is what came before the combo.
+ */
+export function addChat(chat, line) {
+  let list = chat;
+  let next = line;
+  if (line && line.kind === 'gift' && line.key && !line.message) { // A gift with a message (a Super Chat) stands alone.
+    for (let i = chat.length - 1; i >= Math.max(0, chat.length - STACK_LINES); i -= 1) {
+      const prev = chat[i];
+      if (prev.kind !== 'gift' || prev.key !== line.key || prev.gift !== line.gift || prev.platform !== line.platform || prev.message) continue;
+      if (!(Math.abs((line.at || 0) - (prev.at || 0)) <= STACK_MS)) break;
+      const base = prev.streaking ? (prev.base || { count: 0, diamonds: 0 }) : { count: prev.count || 0, diamonds: prev.diamonds || 0 };
+      next = { ...line, base, count: base.count + (line.count || 0), diamonds: base.diamonds + (line.diamonds || 0) };
+      list = [...chat.slice(0, i), ...chat.slice(i + 1)];
+      break;
+    }
+  }
+  return list.length >= CHAT_KEPT ? [...list.slice(-(CHAT_KEPT - 1)), next] : [...list, next];
+}
 
 export function createStore() {
   const state = {
@@ -60,7 +83,7 @@ export function createStore() {
         notify([message.k]);
         break;
       case 'chat':
-        state.chat = state.chat.length >= CHAT_KEPT ? [...state.chat.slice(-(CHAT_KEPT - 1)), message.d] : [...state.chat, message.d];
+        state.chat = addChat(state.chat, message.d);
         notify(['chat']);
         break;
       case 'activity':
@@ -68,7 +91,7 @@ export function createStore() {
         notify(['activity']);
         break;
       case 'chat_history':
-        state.chat = message.d.slice(-CHAT_KEPT);
+        state.chat = (Array.isArray(message.d) ? message.d : []).reduce(addChat, []);
         notify(['chat']);
         break;
       case 'notice':

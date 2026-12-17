@@ -3,7 +3,8 @@
 
 const NAME = /^[a-z][a-z0-9_]{0,59}$/;
 const MAX_JSON = 64 * 1024;
-const PREF_KEYS = new Set(['keywords', 'notes', 'checklist', 'chat_filter', 'setup_seen', 'dashboard_hidden', 'recent', 'look', 'theme', 'glass_strength']);
+const PREF_KEYS = new Set(['keywords', 'notes', 'checklist', 'chat_filter', 'setup_seen', 'dashboard_hidden', 'recent', 'look', 'theme', 'glass_strength',
+  'nav', 'home_cards', 'advanced']); // The sidebar, Home's cards and advanced settings (renderer/js/nav.js, pages/home.js).
 
 class InvalidMessage extends Error {}
 

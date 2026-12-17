@@ -25,7 +25,7 @@ if (!process.env.GLASS) {
   fs.writeFileSync(path.join(process.env.IGNITE_CONFIG_DIR, 'electron', 'prefs.json'), JSON.stringify({ look: 'classic' }));
 }
 
-const pages = ['setup', 'overview', 'stream', 'chat', 'alerts', 'alerts-editor', 'music', 'games', 'viewers', 'overlays', 'themes', 'analytics', 'integrations', 'preferences', 'account'];
+const pages = ['setup', 'home', 'chat', 'viewers', 'music', 'overlays', 'alerts', 'alerts-editor', 'themes', 'integrations', 'preferences', 'account', 'games', 'analytics'];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 app.on('browser-window-created', (_event, win) => {
@@ -41,6 +41,9 @@ app.on('browser-window-created', (_event, win) => {
             await win.webContents.executeJavaScript(`window.ignite.command('simulate', { kind: 'comment', user: 'Viewer ${i}', text: 'Hello from viewer ${i}, this is a test message.', platform: ['tiktok', 'twitch', 'youtube'][${i} % 3] })`);
           }
           await win.webContents.executeJavaScript(`window.ignite.command('simulate', { kind: 'gift', user: 'Big Fan', gift: 'Rose', count: 5, diamonds: 1 })`);
+          for (const [count, streaking] of [[7, true], [10, true], [24, false]]) { // A combo: one line that counts up.
+            await win.webContents.executeJavaScript(`window.ignite.command('simulate', { kind: 'gift', user: 'Swiper', gift: 'GOAT', count: ${count}, diamonds: 1, streaking: ${streaking} })`);
+          }
         }
         if (page === 'alerts-editor') {
           const opened = await win.webContents.executeJavaScript("(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('New rule')); if (b) { b.click(); return 'ok'; } return [...document.querySelectorAll('button')].map((x) => x.textContent).join(' | '); })()");

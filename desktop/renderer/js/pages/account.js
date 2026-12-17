@@ -14,7 +14,7 @@ export default function account(ctx) {
       card('Passwords and email', h('div', { class: 'stack' },
         h('div', null, 'Ignite accounts use a username and password. They do not use an email address, so a forgotten password cannot be reset by email and addresses cannot be verified.'),
         h('div', { class: 'muted' }, name ? 'To change your password, open your account page below.' : 'If you are locked out, create a new account: your settings on this PC are not affected.'))),
-      h('div', { class: 'note' }, 'This is separate from TikTok and Streamlabs. Those only give Ignite permission to make a stream key, and are in API & Integrations.'),
+      h('div', { class: 'note' }, 'This is separate from TikTok and Streamlabs. Those only give Ignite permission to make a stream key, and are in Settings › Connections.'),
     ];
   });
   return { el, watch: ['ignite_account', 'sync', 'device', 'signIn', 'busy', 'keyLink', 'links'], update: redraw };

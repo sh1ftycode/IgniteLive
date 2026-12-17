@@ -81,3 +81,28 @@
 .player-slot { width: 100%; aspect-ratio: 16 / 9; max-height: 360px; border-radius: 12px; overflow: hidden; background: #000; }
 
 input[type="range"] { accent-color: var(--accent); }
+
+/* The pages inside a tab (Chat: Chat and Viewers), above the page. */
+.subnav { max-width: 1240px; margin: 0 auto; padding: 14px 24px 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.subnav.wide { max-width: none; }
+.subnav .tabs { flex: 1 1 auto; }
+.subnav + .page { padding-top: 14px; }
+.main.with-subnav { display: flex; flex-direction: column; }
+.main.with-subnav > .subnav { width: 100%; }
+.main.with-subnav > .page { width: 100%; }
+.main.with-subnav > .page.wide { height: auto; flex: 1; min-height: 0; }
+.advanced-switch { gap: 10px; flex: none; cursor: pointer; }
+
+/* The sidebar's foot: customize it, collapse it. */
+.foot-buttons { display: flex; gap: 2px; }
+:root[data-compact="true"] .foot-buttons { flex-direction: column; }
+
+/* Home: the cards you chose, two to a row; wide ones take the row. */
+.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.home-cell { min-width: 0; display: flex; flex-direction: column; }
+.home-cell > * { flex: 1; }
+.home-cell.wide { grid-column: 1 / -1; }
+@media (max-width: 1040px) { .home-grid { grid-template-columns: 1fr; } }
+
+.customize-row { gap: 12px; align-items: center; }
+.customize-row .input { width: 100%; }

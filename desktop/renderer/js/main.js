@@ -1,7 +1,7 @@
 import { h, replace } from './dom.js';
 import { icon } from './icons.js';
 import { createStore } from './store.js';
-import { act, button, dot, saveSetting, statusKind, toast } from './ui.js';
+import { act, button, dot, saveSetting, statusKind, toast, toggle } from './ui.js';
 import { openPalette } from './palette.js';
 import { dialog } from './forms.js';
 import { applyTheme } from './theme.js';
@@ -12,30 +12,18 @@ import { logo } from './logos.js';
 import { guideProgress } from './progress.js';
 import { handleSpeech, reportVoices } from './speech.js';
 import { musicBar } from './musicbar.js';
+import { SECTIONS, customizeSidebar, normalizeNav, pageFor, subnav, tabOf, visibleTabs } from './nav.js';
 
-const PAGES = [
-  ['overview', 'Overview', 'overview'],
-  ['stream', 'Stream Control', 'stream'],
-  ['chat', 'Live Chat', 'chat'],
-  ['alerts', 'Alerts', 'alerts'],
-  ['music', 'Music', 'music'],
-  ['games', 'Games', 'games'],
-  ['viewers', 'Viewers', 'viewers'],
-  ['overlays', 'Overlays', 'overlays'],
-  ['themes', 'Themes', 'themes'],
-  ['analytics', 'Analytics', 'analytics'],
-  ['integrations', 'API & Integrations', 'plug'],
-  ['preferences', 'Preferences', 'settings'],
-  ['account', 'Account', 'user'],
-];
 const EXTRA = { setup: 'Setup guide' };
 const PLATFORM_TILES = ['twitch', 'youtube', 'tiktok'];
 const store = createStore();
-const ctx = { store, go, PAGES, checks: {}, playerSlot: null, resyncPlayer: () => syncPlayer(store.state, playerHome()) };
+// PAGES: every page, for Search. nav: your sidebar (nav.js). advanced: show every setting, not just the common ones.
+const ctx = { store, go, PAGES: SECTIONS, checks: {}, playerSlot: null, resyncPlayer: () => syncPlayer(store.state, playerHome()),
+  nav: normalizeNav(null), advanced: false, customizeSidebar: () => customizeSidebar(ctx.nav, saveNav) };
 let current = null; // { key, page, unwatch }
 let routing = 0; // Counts navigations, so a page that loads late can tell it is no longer wanted.
 let main;
-let seenChat = 0; // The last chat line you have looked at, for the unread count on Live Chat.
+let seenChat = 0; // The last chat line you have looked at, for the unread count on Chat.
 const shell = {};
 
 /** Where the player sits: the Music page's slot while you are there, otherwise its corner of the sidebar. */
@@ -52,13 +40,47 @@ function playerHome() {
 }
 
 function go(key) {
-  if (!PAGES.some(([k]) => k === key) && !EXTRA[key]) key = 'overview';
-  if (current && current.key === key) return;
-  location.hash = key;
+  const page = pageFor(key, EXTRA) || 'home';
+  if (current && current.key === page) return;
+  location.hash = page;
+}
+
+function saveNav(nav) {
+  ctx.nav = normalizeNav(nav);
+  window.ignite.setPref('nav', ctx.nav);
+  paintNav();
+}
+
+/** The sidebar's tabs, as you arranged them. */
+function paintNav() {
+  replace(shell.nav, visibleTabs(ctx.nav).map((tab) =>
+    h('a', { href: `#${tab.sections[0][0]}`, 'data-key': tab.key, title: tab.name }, icon(tab.icon, 20), h('span', null, tab.name),
+      tab.key === 'chat' ? h('b', { class: 'count', hidden: true }) : null)));
+  shell.chatCount = shell.nav.querySelector('.count');
+  markNav(current ? current.key : '');
+  if (store.state.ready) paintShell(store.state);
+}
+
+function markNav(page) {
+  const tab = tabOf(page);
+  for (const link of shell.nav.querySelectorAll('a')) {
+    if (tab && link.dataset.key === tab.key) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+
+/** Settings shows the common options; this shows the rest too. */
+function advancedSwitch() {
+  return h('label', { class: 'row advanced-switch' }, h('span', { class: 'muted small' }, 'Show advanced settings'),
+    toggle(ctx.advanced, (on) => {
+      ctx.advanced = on;
+      window.ignite.setPref('advanced', on);
+      if (current) show(current.key);
+    }, 'Show advanced settings'));
 }
 
 async function show(key) {
-  if (!PAGES.some(([k]) => k === key) && !EXTRA[key]) key = 'overview';
+  key = pageFor(key, EXTRA) || 'home';
   const turn = ++routing;
   if (current) {
     current.unwatch();
@@ -66,10 +88,7 @@ async function show(key) {
     current = null;
   }
   ctx.playerSlot = null;
-  for (const link of document.querySelectorAll('.nav a')) {
-    if (link.dataset.key === key) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
-  }
+  markNav(key);
   if (key === 'overlays' || key === 'alerts') { ctx.checks = { ...ctx.checks, [key]: true }; window.ignite.setPref('checklist', ctx.checks); }
   if (key === 'chat') seenChat = store.state.chat.length ? store.state.chat[store.state.chat.length - 1].id : 0;
   replace(main, h('div', { class: 'page' }, h('div', { class: 'skeleton', style: { height: '28px', width: '220px' } }),
@@ -105,7 +124,11 @@ async function show(key) {
   const entered = setTimeout(() => page.el.classList.remove('entering'), 600);
   const unwatch = () => { clearTimeout(redrawTimer); clearTimeout(entered); unwatchStore(); };
   current = { key, page, unwatch };
-  replace(main, page.el);
+  const tab = tabOf(key);
+  const bar = subnav(tab, key, go, tab && tab.key === 'settings' ? advancedSwitch() : null);
+  main.classList.toggle('with-subnav', !!bar);
+  if (bar) bar.classList.toggle('wide', page.el.classList.contains('wide')); // Lines up with a page that takes the full width.
+  replace(main, bar, page.el);
   if (page.update) page.update(store.state, new Set());
   requestAnimationFrame(ctx.resyncPlayer);
 }
@@ -113,23 +136,23 @@ async function show(key) {
 // The frame around every page.
 
 function buildShell() {
-  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' }, PAGES.map(([key, text, iconName]) =>
-    h('a', { href: `#${key}`, 'data-key': key, title: text }, icon(iconName, 20), h('span', null, text),
-      key === 'chat' ? h('b', { class: 'count', hidden: true }) : null)));
-  shell.chatCount = nav.querySelector('.count');
+  const nav = h('nav', { class: 'nav', 'aria-label': 'Main' });
+  shell.nav = nav;
   shell.guide = h('div', { class: 'guide-card' });
   const collapse = h('button', { class: 'btn ghost', type: 'button', title: 'Collapse the sidebar', 'aria-label': 'Collapse the sidebar', onClick: async () => {
     await saveSetting({ sidebar_collapsed: !store.state.settings.sidebar_collapsed });
   } }, icon('sidebar'));
+  const customize = h('button', { class: 'btn ghost', type: 'button', title: 'Customize the sidebar', 'aria-label': 'Customize the sidebar',
+    onClick: () => ctx.customizeSidebar() }, icon('settings'));
   // The in-app player needs to stay visible, so it has a home of its own here instead of floating over a page.
   shell.playerDock = h('div', { class: 'player-dock', hidden: true });
   shell.musicBar = musicBar(store);
   const sidebar = h('aside', { class: 'sidebar' },
     h('div', { class: 'brand' }, h('div', { class: 'mark' }, logo('flame', 34)), h('span', null, 'IgniteLive')),
-    nav, h('div', { class: 'foot' }, shell.musicBar, shell.playerDock, shell.guide, collapse));
+    nav, h('div', { class: 'foot' }, shell.musicBar, shell.playerDock, shell.guide, h('div', { class: 'foot-buttons' }, customize, collapse)));
 
   shell.ready = h('span', { class: 'pill ready' });
-  shell.obs = h('span', { class: 'pill plain clickable', title: 'OBS connection', onClick: () => go('stream') });
+  shell.obs = h('span', { class: 'pill plain clickable', title: 'OBS connection', onClick: () => go('home') });
   shell.tiles = h('div', { class: 'row tiles', style: { gap: '8px' } });
   shell.bell = h('button', { class: 'bell', type: 'button', 'aria-label': 'Notifications', onClick: toggleNotices }, icon('alerts', 20), h('b', { hidden: true }));
   shell.user = h('button', { class: 'user', type: 'button', onClick: () => go('account') });
@@ -156,6 +179,7 @@ function buildShell() {
   main.style.flex = '1';
   const wrap = h('div', { class: 'content' }, shell.banner, shell.update, main);
   replace(document.getElementById('app'), sidebar, topbar, wrap, footer);
+  paintNav();
   shell.notices = null;
   main.addEventListener('scroll', () => ctx.resyncPlayer(), { passive: true });
   window.addEventListener('resize', () => ctx.resyncPlayer());
@@ -206,7 +230,7 @@ function closeHelp() {
 }
 
 function showShortcuts() {
-  const rows = [['Ctrl+K', 'Search pages, settings and actions'], ['Ctrl+1 to Ctrl+9', 'Go to the first nine pages in the sidebar'],
+  const rows = [['Ctrl+K', 'Search pages, settings and actions'], ['Ctrl+1 to Ctrl+5', 'Go to the tabs in the sidebar, in its order'],
     ['Esc', 'Close a window or a menu'], ['Enter', 'Save or send in a form']];
   dialog('Keyboard shortcuts', () => [h('div', { class: 'list' }, rows.map(([keys, text]) => h('div', { class: 'list-row' },
     h('span', { class: 'kbd mono' }, keys), h('div', { class: 'grow' }, text))))]);
@@ -242,8 +266,10 @@ function paintShell(state) {
   shell.bell.lastChild.hidden = !unread;
   shell.bell.lastChild.textContent = String(unread);
   const fresh = state.chat.filter((m) => m.id > seenChat && m.kind === 'comment').length;
-  shell.chatCount.hidden = !fresh || (current && current.key === 'chat');
-  shell.chatCount.textContent = fresh > 99 ? '99+' : String(fresh);
+  if (shell.chatCount) {
+    shell.chatCount.hidden = !fresh || (current && current.key === 'chat');
+    shell.chatCount.textContent = fresh > 99 ? '99+' : String(fresh);
+  }
   if (current && current.key === 'chat' && state.chat.length) seenChat = state.chat[state.chat.length - 1].id;
   const { done, total } = guideProgress(state, ctx.checks);
   // Once every step is done the guide goes away for good: remembered in settings, so it never comes back.
@@ -276,7 +302,8 @@ function keys(event) {
   if (!mod) return;
   if (event.key.toLowerCase() === 'k') { event.preventDefault(); openPalette(ctx); return; }
   const n = Number(event.key);
-  if (n >= 1 && n <= 9) { event.preventDefault(); go(PAGES[n - 1][0]); }
+  const tabs = visibleTabs(ctx.nav);
+  if (n >= 1 && n <= tabs.length) { event.preventDefault(); go(tabs[n - 1].sections[0][0]); }
 }
 
 /** The start-up screen: shown until the core has sent its first state, and for at least a moment, so it does not flash. */
@@ -306,6 +333,10 @@ async function boot() {
   document.documentElement.dataset.look = 'classic'; // The default; replaced below by what you chose.
   applyTheme('violet');
   window.ignite.getPref('checklist').then((c) => { if (c && typeof c === 'object') ctx.checks = { overlays: !!c.overlays, alerts: !!c.alerts }; });
+  const layout = Promise.all([window.ignite.getPref('nav'), window.ignite.getPref('advanced')]).then(([nav, advanced]) => {
+    ctx.nav = normalizeNav(nav);
+    ctx.advanced = advanced === true;
+  }, () => {});
   Promise.all([window.ignite.getPref('look'), window.ignite.getPref('theme'), window.ignite.getPref('glass_strength')]).then(([look, theme, strength]) => {
     if (look === 'classic' || look === 'glass') document.documentElement.dataset.look = look;
     applyTheme(typeof theme === 'string' ? theme : 'violet', typeof strength === 'number' ? strength : 1);
@@ -326,7 +357,7 @@ async function boot() {
   });
   reportVoices();
   window.addEventListener('keydown', keys);
-  window.addEventListener('hashchange', () => show(location.hash.slice(1) || 'overview'));
+  window.addEventListener('hashchange', () => show(location.hash.slice(1) || 'home'));
   document.addEventListener('click', (e) => {
     if (shell.notices && !shell.notices.contains(e.target) && !shell.bell.contains(e.target)) { shell.notices.remove(); shell.notices = null; }
     if (shell.help && !shell.help.contains(e.target)) closeHelp();
@@ -337,17 +368,19 @@ async function boot() {
   } catch {
     // The core isn't up yet: its first message arrives through the event stream.
   }
+  await layout;
+  paintNav();
   await new Promise((resolve) => {
     if (store.state.ready) resolve();
     else { const stop = store.watch(['ready'], () => { stop(); resolve(); }); }
   });
   const s = store.state.settings;
   const first = !location.hash && !s.setup_done && !s.tiktok_username && !s.twitch_channel && !s.youtube_channel;
-  const target = first ? 'setup' : location.hash.slice(1) || 'overview';
+  const target = first ? 'setup' : pageFor(location.hash.slice(1), EXTRA) || 'home';
   if (location.hash.slice(1) === target) show(target);
   else location.hash = target; // The change of address shows it.
   // Load the other pages while nothing else is happening, so opening one later is instant.
-  const preload = () => { for (const name of [...PAGES.map(([k]) => k), ...Object.keys(EXTRA)]) import(`./pages/${name}.js`).catch(() => {}); };
+  const preload = () => { for (const name of [...SECTIONS.map(([k]) => k), ...Object.keys(EXTRA)]) import(`./pages/${name}.js`).catch(() => {}); };
   if (window.requestIdleCallback) requestIdleCallback(preload, { timeout: 3000 });
   else setTimeout(preload, 1500);
 }

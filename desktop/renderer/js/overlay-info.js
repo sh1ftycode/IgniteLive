@@ -3,7 +3,7 @@
 
 export const DESCRIPTIONS = {
   nowplaying: 'Shows the song requests: the cover, title, requester, progress, what\'s next, and replies to viewers. '
-    + 'With <b>Play music in Ignite</b> on (Live Chat → Song Requests) Ignite plays the songs itself and this '
+    + 'With <b>Play music in Ignite</b> on, Ignite plays the songs itself and this '
     + 'overlay only shows the cover. Otherwise it plays them: songs come from YouTube Music and play in the cover '
     + 'square (YouTube\'s rules say it must stay visible, at least 200×200), and in OBS you tick <b>Control audio '
     + 'via OBS</b> on this source. Added in more than one scene, only one copy plays the sound.',
@@ -23,7 +23,7 @@ export const DESCRIPTIONS = {
     + 'price), text to speech and your action rules, plus how to play while a game runs. A long list scrolls slowly.',
   requests: 'What happened to each song request: added (and where in the queue), refused (and why) or skipped, as cards '
     + 'that stay up long enough to read. Your viewers\' answer, on stream. The words are your Messages '
-    + '(Preferences → Messages).',
+    + '(Settings › Preferences › Messages, with advanced settings on).',
 };
 
 export const OPTIONS = {
