@@ -1,0 +1,36 @@
+# Puts installers that were built elsewhere into a draft release here. Only people who can write to this repository
+# can start it. The links work for a few minutes, so they are masked instead of kept as a secret.
+name: Copy a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The draft release's tag
+        required: true
+      files:
+        description: 'JSON: file name to link'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$(jq -r .inputs.tag "$GITHUB_EVENT_PATH")"
+          jq -r .inputs.files "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/files.json"
+          jq -r '.[]' "$RUNNER_TEMP/files.json" | sed 's/^/::add-mask::/'
+          mkdir files && cd files
+          jq -r 'to_entries[] | "\(.key)\t\(.value)"' "$RUNNER_TEMP/files.json" | while IFS=$'\t' read -r name url; do
+            [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Bad file name."; exit 1; }
+            curl -fsSL --retry 3 -o "$name" "$url"
+          done
+          ls -l
+          gh release upload "$tag" ./* --clobber
